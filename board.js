@@ -1,5 +1,6 @@
+import {esc} from "./html.js"
 import {schedule,fresh} from './schedule.js'
-import {stock} from './ledger.js'
+import {stock,bomOf,lacks,primaryInfo,primaryOf,needOf} from './ledger.js'
 
 const delay=n=>n?'晚 '+n+' 天':'準時'
 const action=(name,alt=false,disabled=false)=>`<button class="${alt?'alt':''}" ${disabled?'disabled':''}>${name}</button>`
@@ -35,7 +36,7 @@ function settings(o){
 }
 
 function comparison(name,p){
-  return p.error?p.error:`${name}｜原 D${p.finish} ${delay(p.late)}、急 D${p.rushFinish} ${delay(p.rushLate)}`
+  return p.error?esc(p.error):`${name}｜原 D${p.finish} ${delay(p.late)}、急 D${p.rushFinish} ${delay(p.rushLate)}`
 }
 
 export function board(s){
@@ -54,7 +55,7 @@ export function board(s){
     root.innerHTML=`
       <small>04　／　${applied?'已套用':trial?'試算中 · 尚未套用':'原排程'}</small>
       <h2>排程模擬</h2>
-      ${error?`<aside>暫停排入｜${error}</aside>`:''}
+      ${error?`<aside>暫停排入｜${esc(error)}</aside>`:''}
       ${plan.error?'':`
       <div class="due ${plan.late?'warn':''}">工單 ${id} · ${s.panels} 盤　承諾 D${due}
       <strong>原 D${base.finish} → D${plan.finish}　${delay(plan.late)}</strong>
@@ -73,9 +74,9 @@ export function board(s){
       ${show&&(plan.late||plan.rushLate)?'<br>有晚交，請調整人力或協調交期。':''}</p>`:''}`}
       ${noBackup?'<aside>備援缺合格測試員，僅可用主線。</aside>':''}
       ${settings(o)}
-      <p>原單端子需求 ${s.panels*s.per} ＝ 已領 ${s.issued} ＋ 本單留 ${stock(s).reserved} ＋ 缺 ${stock(s).shortage}。他單留 ${stock(s).hand-stock(s).available} 不動用。</p>
-      <details><summary>班次與備料假設</summary>每線組裝、測試各一名專員一站，每日一班預設 8 小時，每站每盤 96 分鐘。每批按較短班次取整，上限 5 盤，每站每日一批，隔工作日起可測。D1 起算。原單只核端子，其餘假設齊套。急單一盤一套含端子，獨立於庫房。庫房交易保留到貨與已套用方案，未確認請重新試算。</details>
-      <p>庫存試算 · 規則試算<br>未使用 AI。條碼用瀏覽器內建或站內解碼，查詢為規則比對</p>`
+      <p>原單${esc(primaryInfo(s).name)}需求 ${needOf(s,primaryOf(s))} ＝ 已領 ${s.issued} ＋ 本單留 ${stock(s).reserved} ＋ 缺 ${stock(s).shortage}。他單留 ${stock(s).hand-stock(s).available} 不動用。材料表（${esc(bomOf(s).name)}）共 ${bomOf(s).lines.length} 項，${lacks(s).length?'缺 '+lacks(s).length+' 項':'全部齊料'}。</p>
+      <details><summary>班次與備料假設</summary>每線組裝、測試各一名專員一站，每日一班預設 8 小時，每站每盤 ${bomOf(s).minutes??96} 分鐘（依盤型）。每批按較短班次取整，上限 5 盤，每站每日一批，隔工作日起可測。D1 起算。原單核對材料表上全部料件，缺任何一項都不排。急單一盤一套含端子，獨立於庫房。庫房交易保留到貨與已套用方案，未確認請重新試算。</details>
+      <p>純範例模擬庫存 · 規則試算<br>未使用 AI。條碼用瀏覽器內建或站內解碼，查詢為規則比對</p>`
     root.onclick=e=>{
       if(e.target.tagName!=='BUTTON'||!root.contains(e.target)||e.target.disabled)return
       e.stopPropagation()

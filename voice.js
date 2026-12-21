@@ -6,7 +6,10 @@ const aliases={
   'RY-24':['繼電器','繼電'],'MCB-10':['斷路器','無熔絲'],
   'PSU-24':['電源供應器','電供','電源'],'DIN-35':['鋁導軌','導軌','鋁軌'],
   'DUCT-40':['配線槽','線槽'],'W-075':['控制線'],'W-20':['電源線','電源'],
-  'MK-TUBE':['線號套管','套管','線號']
+  'MK-TUBE':['線號套管','套管','線號'],
+  'MC-18':['電磁接觸器','接觸器'],'OL-18':['熱過載電驛','積熱電驛','過載'],'MCCB-100':['無熔絲開關'],
+  'VFD-22':['變頻器','變頻'],'PLC-16':['可程式控制器','PLC'],'HMI-07':['人機介面','人機','觸控螢幕'],
+  'PB-22':['按鈕開關','按鈕'],'PL-22':['指示燈'],'FAN-12':['散熱風扇','風扇'],'MTR-3P':['多功能電表','電表'],'BUS-CU':['銅排']
 }
 const digits={一:1,二:2,兩:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9}
 const filler=/還剩多少|還有多少|剩多少|有多少|多少|庫存|在庫|還剩|還有|剩下|幾個|幾米|幾台|查詢|幫我|請問|夠不夠|夠嗎|缺不缺|有沒有|現在|目前|[查的嗎呢啊吧缺]/g
@@ -33,16 +36,18 @@ function partLine(p){
   const u=p.unit||''
   if(p.demand!==undefined)return `${p.name||p.code} ${p.code}：在庫 ${num(p.hand)} ${u}，已留 ${num(p.reserved)}，可用 ${num(p.free)}，在途 ${num(p.incoming)}。`+
     `以 ${p.panels} 盤試算需求 ${num(p.demand)}，${p.shortage?`缺 ${num(p.shortage)}，建議訂 ${num(p.buy)}`:'不缺'}。`
-  if(!p.tracked)return `${p.name} ${p.code}：可用 ${num(p.free)} ${u}，在途 ${num(p.incoming)} ${u}。這是估料用的固定範例資料，目前不追蹤領退。`
-  const quoted=p.quoted.map(x=>`工單 ${x.id} 缺 ${x.shortage}`).join('、')
-  return `${p.name} ${p.code}：在庫 ${p.hand} ${u}，已留 ${p.reserved}，未留可用 ${p.free}，已訂未到 ${p.incoming}。`+
-    `${p.shortage?`已接單工單共缺 ${p.shortage} ${u}。`:'已接單工單不缺。'}${quoted?`未接單估算：${quoted}。`:''}`
+  // 每個料都是全廠共用的實際帳：在庫、各單留料、已訂未到
+  const quoted=p.quoted.map(x=>`工單 ${x.id} 缺 ${num(x.shortage)}`).join('、')
+  return `${p.name} ${p.code}：在庫 ${num(p.hand)} ${u}，已留 ${num(p.reserved)}，未留可用 ${num(p.free)}，已訂未到 ${num(p.incoming)}。`+
+    `${p.shortage?`已接單工單共缺 ${num(p.shortage)} ${u}。`:'已接單工單不缺。'}${quoted?`未接單估算：${quoted}。`:''}`
 }
 
 function orderLine(o){
   const when=o.finish?`預計 D${o.finish} 完工，${o.late?`晚交 ${o.late} 天`:'準時'}`:o.accepted?'排程暫停':'尚未排程'
-  const terminal=o.shortage?`端子缺 ${o.shortage} 個`:o.accepted?`端子已留 ${o.reserved}、已領 ${o.issued}、待領 ${o.pending}`:'端子不缺'
-  return `工單 ${o.id} ${o.customer} ${o.panels} 盤，${o.stage}，承諾 D${o.due}，${when}，${terminal}。`
+  const primary=o.shortage?`${o.primary.name}缺 ${o.shortage} ${o.primary.unit}`:o.accepted?`${o.primary.name}已留 ${o.reserved}、已領 ${o.issued}、待領 ${o.pending}`:`${o.primary.name}不缺`
+  const others=o.lacks.filter(x=>x.code!==o.primary.code)
+  const rest=others.length?`另缺${others.map(x=>`${x.name} ${num(x.shortage)} ${x.unit}`).join('、')}`:`材料表其餘 ${o.items-1} 項不缺`
+  return `工單 ${o.id} ${o.customer} ${o.typeName} ${o.panels} 盤，${o.stage}，承諾 D${o.due}，${when}，${primary}，${rest}。`
 }
 
 // view：{source, parts, orders, lines}。回傳 {kind, text}
@@ -80,10 +85,11 @@ export function answer(question,view){
         short.slice(0,6).map(p=>`${p.name||p.code} 缺 ${num(p.shortage)} ${p.unit||''}、建議訂 ${num(p.buy)}`).join('；')+
         (short.length>6?`；另有 ${short.length-6} 項`:'')+'。':`以 ${parts[0]?.panels??0} 盤試算，匯入的料都不缺。`}
     }
-    const short=orders.filter(o=>o.shortage)
-    return {kind:'shortage',text:short.length?short.map(o=>`工單 ${o.id}（${o.stage}）端子缺 ${o.shortage} 個${
-      o.buy?`，建議訂 ${o.buy}`:o.ordered?`，已訂未到 ${o.ordered}`:''}。`).join('')+'目前只追蹤端子台，其餘材料假設另備齊。':
-      '目前沒有工單缺端子。只追蹤端子台，其餘材料假設另備齊。'}
+    const short=orders.filter(o=>o.lacks.length)
+    const tail='每張工單依自己盤型的材料表核對全部料件，同一料由各單依接單先後留料。'
+    return {kind:'shortage',text:short.length?short.map(o=>`工單 ${o.id}（${o.stage}）`+o.lacks.map(x=>
+      `${x.code==='TB-25'?'端子':x.name}缺 ${num(x.shortage)} ${x.unit}${x.buy?`，建議訂 ${num(x.buy)}`:x.ordered?`，已訂未到 ${num(x.ordered)}`:''}`).join('；')+'。').join('')+tail:
+      '目前沒有工單缺料。'+tail}
   }
   if(!imported&&/工單|訂單|幾張|總覽|狀況|進度/.test(q))
     return {kind:'orders',text:`共 ${orders.length} 張訂單。`+orders.map(orderLine).join('')}

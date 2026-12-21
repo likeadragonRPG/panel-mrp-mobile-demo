@@ -1,3 +1,4 @@
+import {esc} from "./html.js"
 // Code 128（B 字集）編碼與掃描線解碼。純 JS，不連外
 const widths=('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 '+
   '112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 '+
@@ -29,7 +30,7 @@ export function svg(text){
     if(i%2===0)d+=`M${x} 0h${w}v40h-${w}z`
     x+=w
   })
-  return `<svg class="barcode" viewBox="0 0 ${x+quiet} 40" preserveAspectRatio="none" role="img" aria-label="條碼 ${text}"><path d="${d}"/></svg>`
+  return `<svg class="barcode" viewBox="0 0 ${x+quiet} 40" preserveAspectRatio="none" role="img" aria-label="條碼 ${esc(text)}"><path d="${d}"/></svg>`
 }
 
 function symbol(runs,at){

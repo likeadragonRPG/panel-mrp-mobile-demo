@@ -1,7 +1,7 @@
 // 各模組畫面。全部是「狀態 → HTML 字串」的純函式，數字一律取自 core.js。
 import {position,computePlan,planDrift,orderStatus,quoteView,suggestions,shortageReport,deliveryReport,
-  turnoverReport,loadReport,overview,typeOf,customerOf,materialOf,dateOfDay,fromQ,LINES,SKILLS,workerOf} from './core.js'
-import {brand,estimate} from '../../mobile/site/ledger.js'
+  turnoverReport,loadReport,overview,typeOf,customerOf,materialOf,engineType,dateOfDay,fromQ,LINES,SKILLS,workerOf} from './core.js'
+import {brand,estimate,start} from '../../mobile/site/ledger.js'
 import {esc,money,qty,md,mdw,pct,badge,statusBadge,button,table,tiles,card,tabs,attrs} from './ui.js'
 import {columns,rows as barRows,shares,gantt,COLOR} from './charts.js'
 
@@ -90,8 +90,8 @@ const STATUSES=['估料中','已報價','待料','已排程','未排入','已完
 function bomTable(c,r){
   const {s}=c
   return table([
-    ['料號',x=>esc(x.code)],['品名',x=>esc(x.name)],['每單元用量',x=>x.each+' '+x.unit,'num'],
-    ['需求（含損耗）',x=>x.demand+' '+x.unit,'num'],
+    ['料號',x=>esc(x.code)],['品名',x=>esc(x.name)],['每盤用量',x=>x.each+' '+esc(x.unit),'num'],
+    ['需求（含損耗）',x=>x.demand+' '+esc(x.unit),'num'],
     ...(r.mine?[['已領',x=>qty(r.mine.lines[x.code].issued),'num'],['本單留料',x=>qty(r.mine.lines[x.code].reserved),'num'],
       ['缺料',x=>r.mine.lines[x.code].shortage?`<b class="bad">${qty(r.mine.lines[x.code].shortage)}</b>`:'0','num']]:
       r.o.completedAt?[['已領',x=>qty(r.o.issued[x.code]),'num']]:[['目前在庫',x=>qty(s.stock[x.code]),'num']]),
@@ -116,7 +116,7 @@ function orderDetail(c,r){
   return card(`${esc(o.id)}　${esc(r.customer.name)}`,`
     <dl class="facts">
       <div><dt>盤型</dt><dd>${esc(type.name)}（${esc(type.code)}）</dd></div>
-      <div><dt>數量</dt><dd>${o.qty} 盤＝${q.units} 個標準單元</dd></div>
+      <div><dt>數量</dt><dd>${o.qty} 盤</dd></div>
       <div><dt>交期</dt><dd>${mdw(o.due)}${o.rush?' '+badge('客戶急件','warn'):''}</dd></div>
       <div><dt>狀態</dt><dd>${statusBadge(r.status)}</dd></div>
       <div><dt>預計完工</dt><dd>${finishCell(r)}</dd></div>
@@ -125,7 +125,7 @@ function orderDetail(c,r){
     ${o.note?`<p class="muted">備註：${esc(o.note)}</p>`:''}
     ${hint?`<p class="hint">${hint}</p>`:''}
     <div class="actions">${act.join('')}${link('quote',{id:o.id},'看報價')}${r.mine?link('warehouse',{tab:'issue',order:o.id},'到庫房領料')+link('schedule',{},'看排程'):''}</div>
-    <h3>材料表展開（V${q.revision}，每單元端子 ${q.per} 點）</h3>${bomTable(c,r)}`,{cls:'detail'})
+    <h3>材料表展開（${esc(type.name)} V${q.revision}，共 ${q.rows.length} 項，每盤端子 ${q.per} 個）</h3>${bomTable(c,r)}`,{cls:'detail'})
 }
 function orders(c){
   const {s,q}=c
@@ -156,35 +156,39 @@ function orders(c){
 function bom(c){
   const {s,q}=c
   const t=typeOf(s,q.type)||s.types[0]
-  const e=estimate({panels:t.units,per:t.per})
+  const perPanel=x=>estimate({...start(engineType(x.code)),per:x.per,panels:1})
+  const e=perPanel(t),et=engineType(t.code)
   const using=c.list.filter(r=>r.o.typeCode===t.code&&!r.o.completedAt)
+  const mat=code=>s.materials.find(m=>m.code===code)
+  // 這張材料表的料，還有哪些盤型也用
+  const shared=code=>s.types.filter(x=>x.code!==t.code&&engineType(x.code).lines.some(l=>l[0]===code)).map(x=>x.code.replace('PNL-',''))
   return card('盤型與材料表',table([
-    ['盤型代號',x=>link('bom',{type:x.code},esc(x.code))],['名稱',x=>esc(x.name)],['每單元端子點數',x=>x.per,'num'],
-    ['標準單元數',x=>x.units,'num'],['版次',x=>'V'+x.revision,'num'],
+    ['盤型代號',x=>link('bom',{type:x.code},esc(x.code))],['名稱',x=>esc(x.name)],['料件項數',x=>engineType(x.code).lines.length,'num'],
+    ['每盤端子數',x=>x.per,'num'],['每盤材料成本',x=>money(perPanel(x).materials),'num'],['每盤每站分鐘',x=>engineType(x.code).minutes,'num opt'],
+    ['版次',x=>'V'+x.revision,'num'],
     ['狀態',x=>x.confirmed?badge('工程已確認','ok'):badge('草稿待確認','warn')],
-    ['未結訂單',x=>c.list.filter(r=>r.o.typeCode===x.code&&!r.o.completedAt).length,'num'],['說明',x=>esc(x.note)]
+    ['未結訂單',x=>c.list.filter(r=>r.o.typeCode===x.code&&!r.o.completedAt).length,'num'],['說明',x=>esc(x.note),'opt']
   ],s.types,{rowAttr:x=>x.code===t.code?'class="selected"':''}),
-  {note:'盤型＝標準控制盤單元 × 併櫃數，用料規則沿用手機版控制盤 A 材料表'})+
+  {note:'每種盤型各有一張獨立材料表、工時與箱體費，與手機版共用同一份引擎資料'})+
   card(`${esc(t.code)} ${esc(t.name)}　材料表 V${t.revision}`,`
-    <p>${t.confirmed?badge('工程已確認','ok'):badge('草稿待確認','warn')}　每盤 ${t.units} 個標準單元，每單元端子 ${t.per} 點。
-    每盤材料成本 NT$ ${money(e.materials)}。</p>
+    <p>${t.confirmed?badge('工程已確認','ok'):badge('草稿待確認','warn')}　共 ${e.rows.length} 項料，每盤材料成本 NT$ ${money(e.materials)}。
+    組配 ${et.hours} 小時、箱體 NT$ ${money(et.box)}、測試 NT$ ${money(et.test)}，每盤每站 ${et.minutes} 分鐘（皆為範例）。</p>
     <div class="actions">
-      <form class="inline" data-act="reviseBom">${hidden({code:t.code})}<label>每單元端子點數
-        <input name="per" inputmode="numeric" value="${t.per}" aria-label="每單元端子點數"></label><button class="alt">變更並升版</button></form>
+      <form class="inline" data-act="reviseBom">${hidden({code:t.code})}<label>每盤端子數
+        <input name="per" inputmode="numeric" value="${t.per}" aria-label="每盤端子數"></label><button class="alt">變更並升版</button></form>
       ${button('工程確認','confirmBom',{code:t.code},{disabled:t.confirmed})}
     </div>
-    <p class="muted">變更後版次加一並轉為草稿；未接單的訂單須工程確認並修訂定稿才能接單，已接單工單沿用當時鎖定的版本。</p>
-    ${table([['料號',x=>esc(materialCode(s,x.name))],['品名',x=>esc(x.name)],['每單元用量',x=>x.each+' '+x.unit,'num'],
-      ['每盤需求（含損耗）',x=>x.demand+' '+x.unit,'num'],['單位成本',x=>materialByName(s,x.name).price,'num'],
-      ['每盤材料成本',x=>money(x.cents/100),'num'],['供應商',x=>esc(materialByName(s,x.name).supplier)]],e.rows)}
+    <p class="muted">後台只開放調整端子台用量；其餘料件請在手機版匯入 BOM 存成盤型。變更後版次加一並轉為草稿；未接單的訂單須工程確認並修訂定稿才能接單，已接單工單沿用當時鎖定的版本。</p>
+    ${table([['料號',x=>esc(x.code)],['品名',x=>esc(x.name)],['每盤用量',x=>x.each+' '+esc(x.unit),'num'],
+      ['每盤需求（含損耗）',x=>x.demand+' '+esc(x.unit),'num'],['單位成本',x=>mat(x.code).price,'num'],
+      ['每盤材料成本',x=>money(x.cents/100),'num'],['供應商',x=>esc(mat(x.code).supplier)],
+      ['共用盤型',x=>shared(x.code).length?shared(x.code).join('、'):'<span class="muted">本盤型專用</span>']],e.rows)}
     <h3>使用此盤型的未結訂單</h3>
     ${table([['單號',r=>orderLink(r.o.id)],['客戶',r=>esc(r.customer.name)],['盤數',r=>r.o.qty,'num'],['狀態',r=>statusBadge(r.status)],
       ['鎖定版次',r=>r.quote.locked?'V'+r.quote.revision:'—'],
       ['備註',r=>r.o.acceptedAt?'已接單，沿用鎖定版本':r.quote.stale?badge('需修訂定稿','warn'):!t.confirmed?badge('等工程確認','warn'):'']],
       using,{empty:'沒有未結訂單使用此盤型'})}`)
 }
-const materialByName=(s,name)=>s.materials.find(m=>m.name===name)
-const materialCode=(s,name)=>materialByName(s,name).code
 
 // ── 庫房 ─────────────────────────────────────────────────────
 const WAREHOUSE_TABS=[['stock','庫存總覽'],['receive','入庫'],['issue','領料與退料'],['count','盤點'],['moves','異動紀錄']]
@@ -208,7 +212,7 @@ function warehouse(c){
     card(`${esc(r.o.id)}　${esc(r.customer.name)}｜${esc(r.type.name)} ${r.o.qty} 盤`,`
       <div class="actions">${button('整單領料','issueKit',{orderId:r.o.id},{disabled:!Object.values(r.mine.lines).some(x=>x.reserved>0)})}
       <span class="muted">一次領出本單全部已留料。超過留料或待領量會被擋下。</span></div>
-      ${table([['料號',x=>esc(x.code)],['品名',x=>esc(materialOf(s,x.code).name)],['單位',x=>materialOf(s,x.code).unit,'opt'],
+      ${table([['料號',x=>esc(x.code)],['品名',x=>esc(materialOf(s,x.code).name)],['單位',x=>esc(materialOf(s,x.code).unit),'opt'],
         ['需求',x=>qty(x.demand),'num opt'],['已領',x=>qty(x.issued),'num'],['待領',x=>qty(x.pending),'num'],
         ['本單留料',x=>qty(x.reserved),'num'],['缺料',x=>x.shortage?`<b class="bad">${qty(x.shortage)}</b>`:'0','num'],
         ['領料',x=>qtyForm('issue',{orderId:r.o.id,code:x.code},'領料',x.reserved?fromQ(x.reserved):'',{disabled:!x.reserved})],
@@ -216,7 +220,7 @@ function warehouse(c){
       ],Object.values(r.mine.lines))}`)
   }
   if(tab==='count')return head+card('盤點過帳',table([
-    ['料號',m=>esc(m.code)],['品名',m=>esc(m.name)],['單位',m=>m.unit,'opt'],['帳上在庫',m=>qty(s.stock[m.code]),'num'],
+    ['料號',m=>esc(m.code)],['品名',m=>esc(m.name)],['單位',m=>esc(m.unit),'opt'],['帳上在庫',m=>qty(s.stock[m.code]),'num'],
     ['已留料',m=>qty(pos.byMaterial[m.code].reserved),'num'],
     ['實盤數量與說明',m=>`<form class="inline" data-act="stocktake">${hidden({code:m.code})}
       <input name="counted" inputmode="decimal" value="${fromQ(s.stock[m.code])}" aria-label="${esc(m.name)}實盤數量">
@@ -234,7 +238,7 @@ function warehouse(c){
   }
   const value=s.materials.reduce((n,m)=>n+fromQ(s.stock[m.code])*m.price,0)
   return head+card('庫存總覽',table([
-    ['料號',m=>esc(m.code)],['品名',m=>esc(m.name)],['單位',m=>m.unit],
+    ['料號',m=>esc(m.code)],['品名',m=>esc(m.name)],['單位',m=>esc(m.unit)],
     ['在庫',m=>qty(pos.byMaterial[m.code].hand),'num'],['已留料',m=>qty(pos.byMaterial[m.code].reserved),'num'],
     ['可用',m=>qty(pos.byMaterial[m.code].free),'num'],['未結待領',m=>qty(pos.byMaterial[m.code].pending),'num'],
     ['缺料',m=>pos.byMaterial[m.code].shortage?`<b class="bad">${qty(pos.byMaterial[m.code].shortage)}</b>`:'0','num'],
@@ -255,11 +259,11 @@ function purchase(c){
     <span class="muted">建議量＝未結待領＋安全量－在庫－請購中－在途，再依最小包裝進位（與手機版估料同一條規則）。</span></div>
     ${table([['料號',r=>esc(r.code)],['品名',r=>esc(r.material.name)],['未結待領',r=>qty(r.pending),'num'],['在庫',r=>qty(r.hand),'num'],
       ['請購中',r=>qty(r.requested),'num'],['在途',r=>qty(r.transit),'num'],['淨缺',r=>`<b class="bad">${qty(r.need)}</b>`,'num'],
-      ['最小包裝',r=>r.material.pack+' '+r.material.unit,'num opt'],['供應商',r=>esc(r.material.supplier),'opt'],
+      ['最小包裝',r=>r.material.pack+' '+esc(r.material.unit),'num opt'],['供應商',r=>esc(r.material.supplier),'opt'],
       ['請購數量',r=>qtyForm('requestMaterial',{code:r.code},'轉請購',fromQ(r.suggest))]
     ],sug,{empty:'目前沒有需要請購的缺料。'})}`)+
   card('請購單（待核）',table([['請購單',p=>esc(p.id)],['日期',p=>md(p.createdAt)],['料號',p=>esc(p.code)],['品名',p=>esc(mat(p).name)],
-    ['數量',p=>qty(p.qty)+' '+mat(p).unit,'num'],['供應商',p=>esc(mat(p).supplier)],['交期',p=>mat(p).lead+' 個工作日','num'],
+    ['數量',p=>qty(p.qty)+' '+esc(mat(p).unit),'num'],['供應商',p=>esc(mat(p).supplier)],['交期',p=>mat(p).lead+' 個工作日','num'],
     ['處理',p=>button('核准轉採購','approveRequest',{id:p.id})+button('取消','cancelRequest',{id:p.id},{alt:true})]
   ],waiting,{empty:'沒有待核請購單。'}),{note:'本頁模擬，不會真的下單或寄送'})+
   card('在途採購',table([['採購單',p=>esc(p.id)],['來源請購',p=>esc(p.prId),'opt'],['料號',p=>esc(p.code)],['品名',p=>esc(mat(p).name)],
@@ -268,7 +272,7 @@ function purchase(c){
     ['到貨',p=>qtyForm('receive',{poId:p.id},'到貨入庫',fromQ(p.qty-p.received))]
   ],transit,{empty:'沒有在途採購單。'}))+
   card('最近結案的採購單',table([['採購單',p=>esc(p.id)],['料號',p=>esc(p.code)],['品名',p=>esc(mat(p).name)],
-    ['數量',p=>qty(p.qty)+' '+mat(p).unit,'num'],['下單日',p=>md(p.orderedAt)],['結案日',p=>md(p.closedAt)]],closed.slice(0,8)),
+    ['數量',p=>qty(p.qty)+' '+esc(mat(p).unit),'num'],['下單日',p=>md(p.orderedAt)],['結案日',p=>md(p.closedAt)]],closed.slice(0,8)),
     {note:`共 ${closed.length} 張，顯示最近 8 張`})
 }
 
@@ -278,7 +282,7 @@ function ganttOf(c,plan){
   const days=Array.from({length:plan.horizon},(_,i)=>({day:i+1,label:md(dateOfDay(s.today,i+1))}))
   return gantt({days,items:plan.items.map(x=>{
     const r=c.find(x.orderId)
-    return {...x,caption:`${r.customer.name}｜${x.line}`,inside:`${x.units} 單元`,dueLabel:md(x.due),
+    return {...x,caption:`${r.customer.name}｜${x.line}`,inside:`${x.panels} 盤`,dueLabel:md(x.due),
       title:`${x.orderId} ${r.type.name} ${r.o.qty} 盤｜${x.line} D${x.start}–D${x.finish}｜交期 ${md(x.due)}`}
   })})
 }
@@ -288,7 +292,7 @@ function stationGrid(c,plan){
   const body=lines.flatMap(line=>SKILLS.map(skill=>`<tr><th>${line}・${skill}<small>專員${workerOf(line,skill)}</small></th>${days.map(day=>{
     const x=plan.steps.find(x=>x.line===line&&x.skill===skill&&x.day===day)
     const off=plan.load.find(l=>l.line===line&&l.skill===skill&&l.day===day)?.available===0
-    return x?`<td class="${x.rush?'hot':'lot'}" title="${x.minutes}／${x.available} 分鐘">${esc(x.orderId)}<small>${x.count} 單元・${Math.round(x.minutes/x.available*100)}%</small></td>`
+    return x?`<td class="${x.rush?'hot':'lot'}" title="${x.minutes}／${x.available} 分鐘">${esc(x.orderId)}<small>${x.count} 盤・${Math.round(x.minutes/x.available*100)}%</small></td>`
       :`<td class="idle">${off?'缺班':'·'}</td>`
   }).join('')}</tr>`))
   return `<div class="tablewrap"><table class="stations"><thead><tr><th>工站與人員</th>${days.map(d=>`<th>D${d}<small>${md(dateOfDay(c.s.today,d))}</small></th>`).join('')}</tr></thead>
@@ -313,10 +317,10 @@ function schedule(c){
   ${drift.length&&!trial?`<p class="hint">庫存或訂單異動後，以下工單完工日與確認版不同：${drift.map(d=>`${esc(d.orderId)}（${d.confirmed?md(d.confirmed):'未排'} → ${d.now?md(d.now):'未排'}）`).join('、')}。請重新試算並確認。</p>`:''}
   ${card(trial?'試算排程甘特圖':'現行排程甘特圖',shown.items.length?ganttOf(c,shown):'<p class="muted">沒有齊料可排的工單。</p>',{note:'D1＝作業日；只排週一至週五，無國定假日'})}
   ${compare}
-  ${card('產線與人員',stationGrid(c,shown),{note:'每線組裝、測試各一名專員一站；每單元每站 96 分鐘，每站每日一批、每批至多 5 單元'})}
+  ${card('產線與人員',stationGrid(c,shown),{note:'每線組裝、測試各一名專員一站；每盤每站分鐘數依盤型（96 至 144 分鐘），每站每日一批、每批至多 5 盤'})}
   <div class="grid2">
   ${card('急單插入與產線設定',`<form data-act="trialPlan">
-    ${table([['工單',r=>esc(r.o.id)+(r.o.rush?' '+badge('客戶急件','warn'):'')],['客戶',r=>esc(r.customer.name)],['單元',r=>r.quote.units,'num'],['交期',r=>md(r.o.due)],
+    ${table([['工單',r=>esc(r.o.id)+(r.o.rush?' '+badge('客戶急件','warn'):'')],['盤型',r=>esc(r.type.name)],['盤數',r=>r.o.qty,'num'],['交期',r=>md(r.o.due)],
       ['急單優先',r=>`<input type="checkbox" name="rush" value="${r.o.id}" aria-label="${r.o.id} 急單優先" ${attrs({checked:o.rush.includes(r.o.id)})}>`],
       ['走備援線',r=>`<input type="checkbox" name="backup" value="${r.o.id}" aria-label="${r.o.id} 走備援線" ${attrs({checked:o.backup.includes(r.o.id)})}>`]],open)}
     <div class="fields">
@@ -368,7 +372,7 @@ function quote(c){
     ['未稅小計',x=>money(x.quote.subtotal),'num'],['毛利',x=>money(x.quote.margin),'num opt'],['狀態',x=>statusBadge(x.status)]
   ],c.list.filter(x=>!x.o.completedAt).reverse(),{rowAttr:x=>x===r?'class="selected"':''}),{note:'未完工訂單；金額僅供參考'})}
   ${card(`${esc(o.id)}　成本與毛利`,`
-    <p>${esc(r.customer.name)}｜${esc(r.type.name)} ${o.qty} 盤（${v.units} 個標準單元）　${v.locked?badge('V'+v.version+' 已鎖價','ok'):badge('未定稿試算','')}</p>
+    <p>${esc(r.customer.name)}｜${esc(r.type.name)} ${o.qty} 盤　${v.locked?badge('V'+v.version+' 已鎖價','ok'):badge('未定稿試算','')}</p>
     ${table([['項目',x=>x[0]],['金額（NT$）',x=>money(x[1]),'num'],['占未稅報價',x=>pct(x[1]/v.subtotal),'num']],[
       ['材料成本（含損耗）',v.materials],['箱體、組裝與測試工時',v.process],['包裝與運送成本',v.shippingCost],['<b>總成本</b>',v.cost],
       ['<b>毛利</b>',v.margin],['<b>未稅報價</b>',v.subtotal]])}
@@ -380,9 +384,9 @@ function quote(c){
     <div class="actions">${act.join('')}${v.locked?link('quote',{id:o.id,print:1},'客戶報價單（可列印）'):''}${link('orders',{id:o.id},'看訂單')}</div>
     <p class="muted">成本與售價由手機版估料引擎計算：各報價項以毛利 25% 進位至元，稅 5% 四捨五入。客戶報價單只帶出白名單欄位，不含成本。</p>
     <h3>材料成本明細</h3>
-    ${table([['料號',x=>esc(x.code)],['品名',x=>esc(x.name)],['需求',x=>x.demand+' '+x.unit,'num'],['成本',x=>money(x.cost),'num']],v.rows)}
+    ${table([['料號',x=>esc(x.code)],['品名',x=>esc(x.name)],['需求',x=>x.demand+' '+esc(x.unit),'num'],['成本',x=>money(x.cost),'num']],v.rows)}
     <h3>版本紀錄</h3>
-    ${table([['版本',(x,i)=>'V'+x.n],['材料表版次',x=>'V'+x.revision],['端子點數',x=>x.per,'num'],['含稅合計',x=>money(x.total),'num']],
+    ${table([['版本',(x,i)=>'V'+x.n],['材料表版次',x=>'V'+x.revision],['每盤端子數',x=>x.per,'num'],['含稅合計',x=>money(x.total),'num']],
       o.ledger.versions.map((x,i)=>({...x,n:i+1})),{empty:'尚未定稿'})}`,{cls:'detail'})}
   </div>`
 }
@@ -408,7 +412,7 @@ function reports(c){
     return head+`<div class="grid2">${card('庫存可用天數',barRows({label:'各料號庫存可用天數',unit:' 天',format:v=>Math.round(v),
       items:t.map(r=>({label:r.material.name,value:r.daysOfStock,note:'近期無領用'}))}),{note:`在庫 ÷ 近 ${days} 日平均日領用`})}
     ${card('庫存金額',barRows({label:'各料號庫存金額',format:v=>money(v),color:COLOR.aqua,items:t.map(r=>({label:r.material.name,value:r.value}))}),{note:'NT$，在庫量 × 單位成本'})}</div>`+
-    card(`近 ${days} 日庫存周轉`,table([['料號',r=>esc(r.material.code)],['品名',r=>esc(r.material.name)],['單位',r=>r.material.unit],
+    card(`近 ${days} 日庫存周轉`,table([['料號',r=>esc(r.material.code)],['品名',r=>esc(r.material.name)],['單位',r=>esc(r.material.unit)],
       ['期初',r=>qty(r.begin),'num'],['淨領用',r=>qty(r.usage),'num'],['期末在庫',r=>qty(r.hand),'num'],['平均庫存',r=>qty(Math.round(r.average)),'num'],
       ['周轉次數',r=>r.turns==null?'—':r.turns.toFixed(1),'num'],['可用天數',r=>r.daysOfStock==null?'—':Math.round(r.daysOfStock),'num'],
       ['庫存金額',r=>money(r.value),'num']],t),{note:'周轉次數＝期間淨領用 ÷（期初＋期末）÷ 2；由異動紀錄重算'})
@@ -416,7 +420,7 @@ function reports(c){
   if(tab==='load'){
     const l=loadReport(s,plan)
     return head+tiles(l.lines.map(x=>[x.line+'負荷',pct(x.rate),`${x.minutes}／${x.available} 分鐘`,x.rate>.9?'warn':'']).concat([
-      ['排程天數',plan.horizon,'個工作日'],['已排單元',plan.items.reduce((n,x)=>n+x.units,0),`${plan.items.length} 張工單`]]))+
+      ['排程天數',plan.horizon,'個工作日'],['已排盤數',plan.items.reduce((n,x)=>n+x.panels,0),`${plan.items.length} 張工單`]]))+
     card('每日產線負荷',loadChart(l),{note:'已排工時 ÷ 可用工時，依現行排程'})+
     card('工站每日明細',table([['日期',x=>`D${x.day}　${md(x.date)}`],['產線',x=>x.line],['工站',x=>x.skill],['專員',x=>x.worker],
       ['已排分鐘',x=>x.minutes,'num'],['可用分鐘',x=>x.available,'num'],['負荷',x=>pct(x.available?x.minutes/x.available:null),'num'],
@@ -427,7 +431,7 @@ function reports(c){
   return head+tiles([['缺料料號',r.filter(x=>x.shortage>0).length,`共 ${r.length} 項`],['受影響工單',new Set(lines.map(l=>l.orderId)).size,'缺料不排入產線','bad'],
     ['尚未請購',r.filter(x=>x.suggest>0).length,'項料號',r.some(x=>x.suggest>0)?'bad':'']])+
   card('缺料涵蓋',shortageChart(r),{note:'各料號未結需求的來源占比'})+
-  card('料號缺料彙總',table([['料號',x=>esc(x.material.code)],['品名',x=>esc(x.material.name)],['單位',x=>x.material.unit],['未結待領',x=>qty(x.pending),'num'],
+  card('料號缺料彙總',table([['料號',x=>esc(x.material.code)],['品名',x=>esc(x.material.name)],['單位',x=>esc(x.material.unit)],['未結待領',x=>qty(x.pending),'num'],
     ['在庫',x=>qty(x.hand),'num'],['已留料',x=>qty(x.reserved),'num'],['缺料',x=>x.shortage?`<b class="bad">${qty(x.shortage)}</b>`:'0','num'],
     ['請購中',x=>qty(x.requested),'num'],['在途',x=>qty(x.transit),'num'],['尚未請購',x=>qty(x.uncovered),'num'],['建議請購',x=>qty(x.suggest),'num']],r))+
   card('工單缺料明細',table([['工單',l=>orderLink(l.orderId)],['料號',l=>esc(l.code)],['品名',l=>esc(l.material.name)],['需求',l=>qty(l.demand),'num'],

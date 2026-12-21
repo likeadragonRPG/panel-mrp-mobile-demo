@@ -1,7 +1,6 @@
-import {stock} from './ledger.js'
+import {stock,lacks,bomOf,primaryOf,primaryInfo} from './ledger.js'
 
 const skills=['組裝','測試']
-const minutesPerPanel=96
 const stationLimit=5
 
 // 每張工單的排程條件預設值
@@ -10,9 +9,14 @@ export const fresh=(due=3)=>({urgent:false,kits:0,backup:false,trial:false,appli
 
 export function schedule(s,options={}){
   const {urgent=false,kits=0,backup=false,team=skills,hours=8,absent=false,noBackup=false,due=3}=options
-  const {pending,reserved}=stock(s)
+  const {shortage}=stock(s),p=primaryInfo(s)
   if(!s.accepted)return {error:'請先接單'}
-  if(pending>reserved)return {error:`工單 ${s.id??'01'} 缺端子 ${pending-reserved} 個，已訂未到不計。`}
+  if(shortage)return {error:`工單 ${s.id??'01'} 缺${p.name} ${shortage} ${p.unit}，已訂未到不計。`}
+  // 材料表上其餘有追蹤的料，缺任何一項都不排
+  const lack=lacks(s).find(x=>x.code!==primaryOf(s))
+  if(lack)return {error:`工單 ${s.id??'01'} 缺${lack.name} ${lack.shortage} ${lack.unit}，已訂未到不計。`}
+  // 每盤每站分鐘數依盤型
+  const minutesPerPanel=bomOf(s).minutes??96
   if(urgent && !(kits>=5))return {error:`急單缺 ${5-kits} 套專料，未到貨無法插單。`}
 
   const workers=[

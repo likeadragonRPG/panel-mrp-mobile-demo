@@ -5,6 +5,7 @@ export const maxBytes=5e6
 // 以下上限都在解析途中檢查，超過就立刻停止，不先把整份資料建出來
 // maxRows 資料列、maxParsedRows 單張表的非空白列、maxColumn 欄數、maxCell 單格字數
 const maxRows=2000,maxParsedRows=5000,maxLine=1048576,maxColumn=256,maxCell=2000
+const maxTypes=20
 const maxErrors=50,maxStrings=100000,maxSheets=20,maxStyles=5000,maxRels=1000
 // 單一內部檔與整本活頁簿實際解壓出的位元組上限
 const maxEntry=1e7,maxUnzipped=2e7,maxTag=4000
@@ -12,6 +13,7 @@ const fields={
   code:{title:'料號',names:['料號','料件編號','品號'],text:true},
   name:{title:'品名',names:['品名','品名規格','名稱'],text:true},
   unit:{title:'單位',names:['單位'],text:true},
+  type:{title:'盤型',names:['盤型','盤型代號','盤型代碼'],text:true},
   each:{title:'每盤用量',names:['每盤用量','每盤固定用量','用量'],min:0,max:99999,positive:true},
   loss:{title:'損耗率%',names:['損耗率%','損耗%','損耗率','預設損耗率%'],min:0,max:100},
   price:{title:'單價',names:['單價','單位成本'],min:0,max:9999999},
@@ -22,7 +24,7 @@ const fields={
   pack:{title:'包裝量',names:['包裝量','採購包裝量'],min:0,max:9999999,positive:true}
 }
 const kinds={
-  bom:{label:'BOM',need:['code','each'],use:['code','name','unit','each','loss','price']},
+  bom:{label:'BOM',need:['code','each'],use:['type','code','name','unit','each','loss','price']},
   stock:{label:'庫存表',need:['code','hand'],use:['code','name','unit','hand','reserved','incoming','safety','pack']}
 }
 const tidy=v=>String(v??'').normalize('NFKC').trim()
@@ -337,6 +339,7 @@ export function readTable(rows,where='',lines){
   for(const i of body){
     if(full())break
     const item={}
+    let codeAt=''
     for(const f of used){
       const spec=fields[f],col=columns.get(f),raw=tidy(rows[i][col])
       const plain=String(rows[i][col]??'').trim()
@@ -346,9 +349,13 @@ export function readTable(rows,where='',lines){
           const code=raw.toUpperCase()
           if(!code)errors.push(at+'料號不可空白。')
           else if(code.length>40)errors.push(at+'料號超過 40 個字。')
-          else if(seen.has(code))errors.push(at+`「${code}」與第 ${seen.get(code)} 列重複。`)
-          else seen.set(code,no(i))
+          else codeAt=at
           item.code=code
+        }else if(f==='type'){
+          // 盤型代號：空白表示未指定。同一份檔可放多張材料表
+          const type=raw.toUpperCase()
+          if(type.length>20)errors.push(at+'盤型代號超過 20 個字。')
+          else if(type)item.type=type
         }else item[f]=plain.slice(0,60)
         continue
       }
@@ -370,9 +377,26 @@ export function readTable(rows,where='',lines){
       else if(value>spec.max)errors.push(at+`${clip(raw)} 超過上限 ${spec.max}。`)
       else item[f]=value
     }
+    // 同一盤型內料號不可重複；不同盤型可以用同一個料
+    if(codeAt){
+      const key=(item.type??'')+'\u0000'+item.code
+      if(seen.has(key))errors.push(codeAt+`「${item.code}」與第 ${seen.get(key)} 列重複。`)
+      else seen.set(key,no(i))
+    }
     if(item.reserved>item.hand)errors.push(`${where}第 ${no(i)} 列「已留」欄（${letter(columns.get('reserved'))} 欄）：已留 ${item.reserved} 大於在庫 ${item.hand}。`)
     items.push(item)
   }
+  // 庫存表不分盤型：同時含庫存欄與盤型欄時，同料號仍不可重複
+  if(found.includes('stock')&&!errors.length&&items.some(x=>x.type)){
+    const once=new Map()
+    for(const [n,x] of items.entries()){
+      if(full())break
+      if(once.has(x.code))errors.push(`${where}第 ${no(body[n])} 列「料號」欄（${letter(columns.get('code'))} 欄）：庫存表的「${x.code}」與第 ${once.get(x.code)} 列重複。`)
+      else once.set(x.code,no(body[n]))
+    }
+  }
+  const types=new Set(items.map(x=>x.type??''))
+  if(types.size>maxTypes)errors.push(`${where}一份檔最多放 ${maxTypes} 種盤型，這份有 ${types.size} 種。`)
   if(errors.length)return done()
   return {errors,tables:found.map(kind=>({kind,label:kinds[kind].label,items:items.map(x=>
     Object.fromEntries(kinds[kind].use.filter(f=>x[f]!==undefined).map(f=>[f,x[f]])))}))}
@@ -426,4 +450,14 @@ export function trial(bom,stock,panels){
   const priced=rows.every(r=>r.cents!==null)
   return {rows,warnings,missing,panels,short:rows.filter(r=>r.shortage).length,
     materials:priced?rows.reduce((n,r)=>n+r.cents,0)/100:null}
+}
+
+// 匯入的 BOM 依「盤型」欄分組。沒有這一欄或空白的列歸在代號空字串
+export function byType(items){
+  const groups=new Map()
+  for(const {type='',...row} of items){
+    if(!groups.has(type))groups.set(type,[])
+    groups.get(type).push(row)
+  }
+  return [...groups].map(([type,items])=>({type,items}))
 }

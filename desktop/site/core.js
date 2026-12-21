@@ -1,6 +1,6 @@
 // 桌機後台資料核心。估料、報價、留料規則與排程一律呼叫手機版引擎，本檔只負責
 // 多訂單、多料號的資料組合與庫房、採購單據，不另寫第二套算法。
-import {initial,estimate,stock,transact,customer} from '../../mobile/site/ledger.js'
+import {initial,estimate,stock,transact,customer,catalog,panelTypes,start,allot,suggest,needOf,bomOf,primaryOf} from '../../mobile/site/ledger.js'
 import {schedule} from '../../mobile/site/schedule.js'
 
 export const BASE_DATE='2026-12-21'
@@ -54,36 +54,22 @@ function parseQty(v,message='數量請填大於 0、最多一位小數的數字'
   return toQ(n)
 }
 
-// ── 料號主檔：品名、單位、每盤用量、單價取自引擎；料號、供應商、交期、包裝、安全量為範例資料 ──
-const META=[
-  ['TB-25','端子台','範例供應商甲',3,1,0],
-  ['TB-END','端子止擋','範例供應商甲',3,1,0],
-  ['RY-24','繼電器','範例供應商乙',5,1,0],
-  ['MCB-10','斷路器','範例供應商乙',5,1,0],
-  ['PSU-24','電源供應器','範例供應商丙',7,1,0],
-  ['DIN-35','鋁導軌','範例供應商丁',4,2,0],
-  ['DUCT-40','配線槽','範例供應商丁',4,2,0],
-  ['W-075','控制線','範例供應商戊',2,100,0],
-  ['W-20','電源線','範例供應商戊',2,100,0],
-  ['MK-TUBE','線號套管','範例供應商戊',2,50,10]
-]
+// ── 料號主檔：料號、品名、單位、單價、包裝、安全量直接讀引擎的 catalog。供應商與交期天數是採購範例資料 ──
+const SUPPLY={'TB-25':['範例供應商甲',3],'TB-END':['範例供應商甲',3],'RY-24':['範例供應商乙',5],'MCB-10':['範例供應商乙',5],
+  'PSU-24':['範例供應商丙',7],'DIN-35':['範例供應商丁',4],'DUCT-40':['範例供應商丁',4],'W-075':['範例供應商戊',2],
+  'W-20':['範例供應商戊',2],'MK-TUBE':['範例供應商戊',2],'MC-18':['範例供應商乙',5],'OL-18':['範例供應商乙',5],
+  'MCCB-100':['範例供應商己',6],'VFD-22':['範例供應商庚',10],'PLC-16':['範例供應商庚',10],'HMI-07':['範例供應商庚',10],
+  'PB-22':['範例供應商辛',3],'PL-22':['範例供應商辛',3],'FAN-12':['範例供應商辛',3],'MTR-3P':['範例供應商己',6],'BUS-CU':['範例供應商丁',4]}
 export function materialMaster(){
-  const rows=estimate({panels:1,per:6}).rows
-  return rows.map((r,i)=>{
-    const [code,name,supplier,lead,pack,safety]=META[i]
-    if(name!==r.name)fail('料號主檔與引擎材料表不一致：'+r.name)
-    return {code,name,unit:r.unit,price:Math.round(r.cents/r.demand)/100,supplier,lead,pack,safety}
+  return catalog.map(p=>{
+    const [supplier,lead]=SUPPLY[p.code]||fail('料號缺採購範例資料：'+p.code)
+    return {code:p.code,name:p.name,unit:p.unit,price:p.price,pack:p.pack,safety:p.safety,supplier,lead}
   })
 }
-const codeOfName=Object.fromEntries(META.map(m=>[m[1],m[0]]))
+// 盤型主檔：材料表、工時、箱體費都在引擎的 panelTypes，這裡只記版次與工程確認狀態
+export const engineType=code=>panelTypes.find(t=>t.code===code)||fail('找不到盤型 '+code)
+export const typeLines=type=>engineType(type.code).lines.map(([code,each],i)=>[code,i?each:type.per])
 
-// ── 引擎轉接 ─────────────────────────────────────────────────
-// 把「在庫 hand、他單已留 other」換算成手機版 stock() 的基準（在庫 45、他單留 15），
-// 讓留料、缺料、建議量都由同一條規則算出。
-function rule({hand,other,demand,issued,ordered}){
-  const t=stock({panels:1,per:demand,issued,received:hand-other-30+issued,ordered,accepted:true})
-  return {pending:t.pending,available:t.available,reserved:t.reserved,shortage:t.shortage,uncovered:t.buy}
-}
 export const typeOf=(s,code)=>s.types.find(t=>t.code===code)
 export const orderOf=(s,id)=>s.orders.find(o=>o.id===id)||fail('找不到訂單 '+id)
 export const materialOf=(s,code)=>s.materials.find(m=>m.code===code)||fail('找不到料號 '+code)
@@ -93,7 +79,6 @@ const isOpen=o=>Boolean(o.acceptedAt)&&!o.completedAt
 
 // 一張訂單的估料與報價：已定稿用鎖價版本，未定稿用引擎即時估算。
 export function quoteView(s,o){
-  const type=typeOf(s,o.typeCode)
   const locked=quoteOf(o)
   const q=locked||estimate(o.ledger)
   const c=customer(q)
@@ -102,10 +87,10 @@ export function quoteView(s,o){
   const margin=Math.round((c.subtotal-q.cost)*100)/100
   return {locked:Boolean(locked),version:o.ledger.versions.length,revision:locked?locked.revision:o.ledger.revision,
     stale:Boolean(locked)&&(locked.revision!==o.ledger.revision||locked.per!==o.ledger.per),
-    qty:o.qty,units:q.panels,unitsPerPanel:type.units,per:q.per,panelPrice:c.unit*type.units,unit:c.unit,
+    qty:o.qty,per:q.per,panelPrice:c.unit,unit:c.unit,
     shipping:c.shipping,subtotal:c.subtotal,tax:c.tax,total:c.total,
     materials:q.materials,process,shippingCost,cost:q.cost,margin,marginRate:margin/c.subtotal,
-    rows:q.rows.map(r=>({code:codeOfName[r.name],name:r.name,unit:r.unit,each:r.each,demand:r.demand,cost:r.cents/100})),
+    rows:q.rows.map(r=>({code:r.code,name:r.name,unit:r.unit,each:r.each,demand:r.demand,cost:r.cents/100})),
     customer:c}
 }
 
@@ -123,30 +108,45 @@ export function onOrder(s,code){
   const transit=s.pos.filter(p=>p.code===code).reduce((n,p)=>n+p.qty-p.received,0)
   return {requested,transit,total:requested+transit}
 }
+// 把未結工單轉成引擎的工單狀態：已領量來自庫房帳，其餘欄位由 allot 依全廠在庫填入
+function working(o){
+  const main=primaryOf(o.ledger)
+  return {...o.ledger,id:o.id,seq:o.seq,received:0,ordered:0,issued:fromQ(o.issued[main]),
+    lines:Object.fromEntries(Object.keys(o.bom).filter(code=>code!==main).map(code=>[code,{received:0,ordered:0,issued:fromQ(o.issued[code])}]))}
+}
+const lineOf=(w,code)=>code===primaryOf(w)?w:w.lines[code]
 export function position(s){
   const open=s.orders.filter(isOpen).sort((a,b)=>a.seq-b.seq)
-  const byMaterial={},byOrder=Object.fromEntries(open.map(o=>[o.id,{lines:{},shortages:[],pending:0,kitted:true}]))
+  const states=open.map(working)
+  const byMaterial={},byOrder=Object.fromEntries(open.map((o,i)=>[o.id,{state:states[i],lines:{},shortages:[],pending:0,kitted:true}]))
   for(const m of s.materials){
     const hand=s.stock[m.code],coming=onOrder(s,m.code)
-    let other=0,left=coming.total,pending=0,shortage=0,uncovered=0
+    // 留料、他單留、缺料：引擎的 allot 與 stock，手機與桌機同一條規則
+    const pool=allot(states,m.code,fromQ(hand))
+    let left=coming.total,pending=0,shortage=0,uncovered=0
     const lines=[]
-    for(const o of open){
-      const demand=o.bom[m.code],issued=o.issued[m.code]
-      const r=rule({hand,other,demand,issued,ordered:left})
-      other+=r.reserved
+    open.forEach((o,i)=>{
+      if(!(m.code in o.bom))return
+      const w=states[i]
+      // 請購中與在途的量依接單先後抵各單的缺料，剩下才是未涵蓋
+      lineOf(w,m.code).ordered=fromQ(left)
+      const t=stock(w,m.code)
+      const r={pending:toQ(t.pending),available:toQ(t.available),reserved:toQ(t.reserved),shortage:toQ(t.shortage),uncovered:toQ(t.buy)}
+      lineOf(w,m.code).ordered=0
       left=Math.max(0,left-r.shortage)
       pending+=r.pending;shortage+=r.shortage;uncovered+=r.uncovered
-      const line={orderId:o.id,code:m.code,demand,issued,...r}
+      const line={orderId:o.id,code:m.code,demand:toQ(needOf(w,m.code)),issued:o.issued[m.code],...r}
       lines.push(line)
       const mine=byOrder[o.id]
       mine.lines[m.code]=line
       mine.pending+=r.pending
       if(r.shortage){mine.kitted=false;mine.shortages.push(line)}
-    }
+    })
     const need=Math.max(0,pending+toQ(m.safety)-hand-coming.total)
-    const pack=toQ(m.pack)
-    byMaterial[m.code]={code:m.code,hand,reserved:other,free:hand-other,pending,shortage,uncovered,
-      requested:coming.requested,transit:coming.transit,need,suggest:Math.ceil(need/pack)*pack,lines}
+    // 建議請購量：引擎的 suggest（需求＋安全量－可用－在途，再依包裝進位）
+    const buy=toQ(suggest(fromQ(pending),{free:fromQ(hand),pack:m.pack,incoming:fromQ(coming.total),safety:m.safety}))
+    byMaterial[m.code]={code:m.code,hand,reserved:toQ(pool.reserved),free:toQ(pool.free),pending,shortage,uncovered,
+      requested:coming.requested,transit:coming.transit,need,suggest:buy,lines}
   }
   return {byMaterial,byOrder}
 }
@@ -154,13 +154,8 @@ export function suggestions(s,pos=position(s)){
   return s.materials.map(m=>({...pos.byMaterial[m.code],material:m})).filter(r=>r.suggest>0)
 }
 
-// ── 排程：每張工單各呼叫一次手機版 schedule()，再依產線工站的空檔順延 ──
+// ── 排程：每張工單各呼叫一次引擎的 schedule()，缺料檢查與每盤工時由引擎依盤型決定；這裡只依產線工站的空檔順延 ──
 const READY={...initial(),accepted:true,panels:1,per:1,issued:1}
-function engineState(o,pos){
-  const t=pos.byOrder[o.id].lines['TB-25'],q=quoteOf(o)
-  const issued=fromQ(t.issued),available=fromQ(t.available)
-  return {...initial(),accepted:true,panels:q.panels,per:q.per,issued,received:available-30+issued}
-}
 export function computePlan(s,options=s.plan.applied,pos=position(s)){
   const o={...defaultPlanOptions(),...options}
   const open=s.orders.filter(isOpen)
@@ -173,16 +168,13 @@ export function computePlan(s,options=s.plan.applied,pos=position(s)){
   for(const order of queue){
     const line=o.backup.includes(order.id)?'備援':'主線'
     const mine=pos.byOrder[order.id]
-    const base={orderId:order.id,line,rush:rushed(order),units:quoteOf(order).panels,due:order.due,dueDay:dayIndex(s.today,order.due)}
+    const base={orderId:order.id,line,rush:rushed(order),panels:order.qty,due:order.due,dueDay:dayIndex(s.today,order.due)}
     if(line==='備援'&&backupError){blocked.push({...base,reason:backupError});continue}
     const offset=Math.max(cursor[line].組裝,cursor[line].測試-1)
-    const r=schedule(engineState(order,pos),{hours:line==='主線'?o.hours:8,
+    const r=schedule(mine.state,{hours:line==='主線'?o.hours:8,
       absent:line==='主線'&&offset===0&&o.absent,due:base.dueDay-offset})
-    const short=mine.shortages.find(x=>x.code!=='TB-25')
-    if(r.error||short){
-      const m=short&&materialOf(s,short.code)
-      blocked.push({...base,reason:r.error?r.error.replace('工單 01',order.id):
-        `${order.id} 缺${m.name} ${fromQ(short.shortage)} ${m.unit}，已訂未到不計。`})
+    if(r.error){
+      blocked.push({...base,reason:r.error.replace('工單 '+order.id,order.id)})
       continue
     }
     const mineSteps=r.steps.map(x=>({orderId:order.id,line,skill:x.skill,worker:workerOf(line,x.skill),
@@ -244,16 +236,19 @@ const handlers={
     s.today=date
   },
   addCustomer(s,{id,name,industry}){s.customers.push({id,name,industry})},
-  addType(s,{code,name,per,units,note:memo=''}){s.types.push({code,name,per,units,note:memo,revision:1,confirmed:true})},
+  addType(s,{code,note:memo=''}){
+    const t=engineType(code)
+    s.types.push({code,name:t.name,per:t.lines[0][1],note:memo,revision:1,confirmed:true})
+  },
   openStock(s,{code,qty}){move(s,'期初',materialOf(s,code).code,parseQty(qty),{note:'期初庫存'})},
 
   addOrder(s,{customerId,typeCode,qty,due,rush=false,note:memo=''}){
     const type=typeOf(s,typeCode)||fail('請選擇盤型')
     if(!customerOf(s,customerId))fail('請選擇客戶')
-    const n=Number(qty),max=Math.floor(999/type.units)
-    if(!(Number.isInteger(n)&&n>=1&&n<=max))fail(`數量請填 1 至 ${max} 的整數`)
+    const n=Number(qty)
+    if(!(Number.isInteger(n)&&n>=1&&n<=999))fail('數量請填 1 至 999 的整數')
     if(!validDate(due)||due<s.today)fail('交期不可早於今天')
-    const ledger=transact({...initial(),per:type.per,revision:type.revision,confirmed:type.confirmed},'估料',n*type.units)
+    const ledger=transact({...start(engineType(typeCode)),per:type.per,revision:type.revision,confirmed:type.confirmed},'估料',n)
     const o={id:'SO-'+pad(++s.n.so),customerId,typeCode,qty:n,due,rush:rush===true||rush==='on'||rush==='true',
       note:String(memo).slice(0,80),createdAt:s.today,ledger,acceptedAt:null,completedAt:null,seq:null,bom:null,issued:null}
     s.orders.push(o)
@@ -274,8 +269,8 @@ const handlers={
     o.ledger=transact(o.ledger,'接單轉工單')
     o.acceptedAt=s.today
     o.seq=++s.n.seq
-    o.bom=Object.fromEntries(quoteOf(o).rows.map(r=>[codeOfName[r.name],toQ(r.demand)]))
-    o.issued=Object.fromEntries(s.materials.map(m=>[m.code,0]))
+    o.bom=Object.fromEntries(quoteOf(o).rows.map(r=>[r.code,toQ(r.demand)]))
+    o.issued=Object.fromEntries(Object.keys(o.bom).map(code=>[code,0]))
     touched(s)
     note(s,`${o.id} 接單轉工單，材料表展開並留料`)
   },
@@ -293,8 +288,8 @@ const handlers={
   reviseBom(s,{code,per}){
     const t=typeOf(s,code)||fail('找不到盤型')
     const n=Number(per)
-    if(!(Number.isInteger(n)&&n>=1&&n<=24))fail('端子點數請填 1 至 24 的整數')
-    if(n===t.per)fail('端子點數未變更')
+    if(!(Number.isInteger(n)&&n>=1&&n<=24))fail('每盤端子數請填 1 至 24 的整數')
+    if(n===t.per)fail('每盤端子數未變更')
     Object.assign(t,{per:n,revision:t.revision+1,confirmed:false})
     for(const o of s.orders)if(o.typeCode===code&&!o.acceptedAt)syncLedger(s,o)
     note(s,`${code} 材料表改為 V${t.revision}（草稿待工程確認）`)
@@ -310,7 +305,7 @@ const handlers={
   issue(s,{orderId,code,qty}){
     const o=orderOf(s,orderId),q=parseQty(qty)
     if(!isOpen(o))fail('請先接單')
-    const line=position(s).byOrder[o.id].lines[materialOf(s,code).code]
+    const line=position(s).byOrder[o.id].lines[materialOf(s,code).code]||fail('這個料不在本單的材料表')
     if(q>Math.min(line.pending,line.reserved))fail('超過本單留料或待領量')
     o.issued[code]+=q
     move(s,'領料',code,-q,{orderId})
@@ -331,6 +326,7 @@ const handlers={
     const o=orderOf(s,orderId),q=parseQty(qty)
     if(!isOpen(o))fail('只有未完工工單可以退料')
     materialOf(s,code)
+    if(!(code in o.bom))fail('這個料不在本單的材料表')
     if(q>o.issued[code])fail('超過已領數量')
     o.issued[code]-=q
     move(s,'退料',code,q,{orderId})
