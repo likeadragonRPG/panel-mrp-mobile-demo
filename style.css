@@ -35,3 +35,63 @@ summary{font-weight:bold;padding-left:0}
 #schedule .hot{background:#ffcf99;color:#753600}
 @media(max-width:360px){#schedule{padding:10px}#schedule table{font-size:13px}}
 #schedule select{font:inherit;max-width:58%;min-height:44px;border:1px solid #83aba7;border-radius:8px;color:#10454b;background:white}
+[hidden]{display:none!important}
+h2{margin:4px 0 10px;font-size:22px}
+h3{margin:16px 0 6px;font-size:17px}
+a{color:#075b51;font-weight:bold}
+main.wide{max-width:1180px}
+.tabs{grid-template-columns:repeat(4,1fr);gap:6px}
+.tabs button{padding:9px 2px;font-size:15px}
+.fine{color:#4d6a6e;font-size:14px;margin:10px 2px}
+.kpi div:last-child{background:#eef6f4;color:#385b60}
+.kpi .hot,.kpi .hot:last-child{background:#ffe7cf;color:#883d00}
+.alerts{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.alerts li{padding:10px 12px;border-radius:12px;background:#eef6f4;border-left:6px solid #5f8f8a}
+.alerts b{display:inline-block;margin-right:8px}
+.alerts .bad{background:#ffe4dc;color:#7a1f0a;border-color:#c2410c}
+.alerts .warn{background:#fff0cd;color:#804205;border-color:#d99a1c}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.order{background:white;border-radius:18px;padding:14px 16px;box-shadow:0 3px 10px #16413409;border-top:6px solid #5fb3a4;display:flex;flex-direction:column}
+.order.warn{border-color:#d99a1c}
+.order.bad{border-color:#c2410c}
+.order p{margin:8px 0 0;font-size:15px}
+.order button{margin-top:12px}
+.order .lack{color:#9a2f08;font-weight:bold}
+.tag{background:#ddf1eb;color:#075b51;border-radius:999px;padding:2px 10px;font-size:14px;font-weight:bold}
+.grid{width:100%;text-align:center;font-size:14px;border-spacing:3px;white-space:nowrap}
+.grid th{background:white;text-align:left;padding:4px 4px;white-space:normal;overflow-wrap:anywhere;max-width:150px}
+.grid tr:first-child th{text-align:center;color:#4d6a6e}
+.grid th small{font-size:13px}
+.grid td{min-width:36px;padding:8px 3px;border-radius:6px;background:#eef4f5}
+.grid .half{background:#9fd9cb;color:#0b3b36;font-weight:bold}
+.grid .full{background:#007568;color:white;font-weight:bold}
+.grid .lackrow td{background:#ffe7cf;color:#7a3600;font-weight:bold}
+.stack{display:block}
+.stack input{display:block;width:100%;margin-top:6px}
+input[type=file]{padding:8px;background:white}
+select{font:inherit;max-width:62%;min-height:44px;border:1px solid #83aba7;border-radius:8px;color:#10454b;background:white}
+.check{justify-content:flex-start}
+.check input{width:24px;min-height:24px}
+.camera{margin:10px 0}
+.camera video{width:100%;max-height:50vh;border-radius:12px;background:#0d2b30;display:block;margin-bottom:8px}
+.found{background:#eef6f4;border-radius:12px;padding:12px;margin:10px 0}
+.found .metrics{grid-template-columns:repeat(4,1fr);margin-top:8px}
+.found .metrics div{background:white}
+.found .metrics div:last-child{color:#385b60}
+.note{border-radius:12px;padding:10px 12px;margin:10px 0;font-weight:bold}
+.note.ok{background:#d9f3e6;color:#0a4f3c}
+.note.bad{background:#ffe4dc;color:#7a1f0a}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chips button{min-height:44px;padding:6px 12px;font-weight:normal}
+.qa{background:#eef6f4;border-radius:12px;padding:10px 12px;margin:8px 0;overflow-wrap:anywhere}
+.qa:first-child{background:#10454b;color:white}
+.qa b{margin-right:8px}
+.errors{background:#ffe4dc;color:#7a1f0a;border-radius:12px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+.errors ol{margin:8px 0 0;padding-left:22px}
+.errors li{margin:4px 0}
+.codes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+figure{margin:0;padding:10px 0;background:white;text-align:center;break-inside:avoid}
+.barcode{display:block;width:100%;height:70px;fill:black}
+figcaption{font-size:15px;margin-top:4px}
+@media(max-width:360px){.tabs button{font-size:14px}.found .metrics{grid-template-columns:repeat(2,1fr)}}
+@media print{.noprint{display:none}main.wide,main{max-width:none}#sheet{box-shadow:none}.codes{grid-template-columns:repeat(2,1fr)}}

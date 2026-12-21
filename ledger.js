@@ -3,19 +3,35 @@ export function initial(){
     ordered:0, received:0, issued:0, history:[]}
 }
 
-export function estimate({panels:n,per}){
-  // 每盤用量、單價、損耗百分比、可用、包裝、在途、安全量
-  const rows=[
-    ['端子台',per,8.5,0,30],['端子止擋',2,6,0,30],
-    ['繼電器',8,95,0,30,1,20],['斷路器',1,180,0,12],
-    ['電源供應器',1,620,0,6],['鋁導軌',1.2,45,3,18.4,2],
-    ['配線槽',2.4,60,3,14,2],['控制線',26,4.2,5,159,100],
-    ['電源線',3,9.8,5,60,100],['線號套管',1.3,3,10,30,50,0,10]
-  ].map(([name,each,price,loss,free,pack=1,incoming=0,safety=0])=>{
-    const scale=loss?10:1
-    const demand=Math.ceil(Math.round(each*10)*n*(100+loss)*scale/1000)/scale
-    const buy=Math.ceil(Math.max(0,Math.round((demand+safety-free-incoming)*10))/(10*pack))*pack
-    return {name,each,demand,buy,cents:Math.round(demand*price*100),unit:loss?'米':name==='電源供應器'?'台':'個'}
+// 料號、品名、每盤用量、單價、損耗百分比、可用、包裝、在途、安全量
+export const catalog=[
+  ['TB-25','端子台',6,8.5,0,30],['TB-END','端子止擋',2,6,0,30],
+  ['RY-24','繼電器',8,95,0,30,1,20],['MCB-10','斷路器',1,180,0,12],
+  ['PSU-24','電源供應器',1,620,0,6],['DIN-35','鋁導軌',1.2,45,3,18.4,2],
+  ['DUCT-40','配線槽',2.4,60,3,14,2],['W-075','控制線',26,4.2,5,159,100],
+  ['W-20','電源線',3,9.8,5,60,100],['MK-TUBE','線號套管',1.3,3,10,30,50,0,10]
+].map(([code,name,each,price,loss,free,pack=1,incoming=0,safety=0])=>
+  ({code,name,each,price,loss,free,pack,incoming,safety,unit:loss?'米':name==='電源供應器'?'台':'個'}))
+
+// 需求含損耗。有損耗的料進位到小數一位，沒有損耗的進位到整數。每盤用量取到小數三位
+export function demandOf(each,n,loss){
+  const scale=loss?10:1
+  return Math.ceil(Math.round(each*1000)*n*(100+loss)*scale/100000)/scale
+}
+
+// 建議訂計入安全量、可用、在途，再按包裝進位
+export function suggest(demand,{free,pack=1,incoming=0,safety=0}){
+  return Math.ceil(Math.max(0,Math.round((demand+safety-free-incoming)*10))/(10*pack))*pack
+}
+
+export function estimate(s){
+  const {panels:n,per}=s
+  const rows=catalog.map((part,i)=>{
+    const each=i?part.each:per
+    const demand=demandOf(each,n,part.loss)
+    // 端子可用量隨全廠庫存變動，其餘為估料用靜態數
+    const buy=suggest(demand,i?part:{...part,free:terminalFree(s)})
+    return {name:part.name,each,demand,buy,cents:Math.round(demand*part.price*100),unit:part.unit}
   })
   const materials=rows.reduce((sum,r)=>sum+r.cents,0)
   const base=materials+n*(3500+12*450+500)*100
@@ -24,13 +40,18 @@ export function estimate({panels:n,per}){
   return {rows,materials:materials/100,cost:base/100+2000,panels:n,per,unit,shipping,subtotal,tax,total:subtotal+tax}
 }
 
+// 未接單時端子的未留料可用量。base、other 由 factory.js 依全廠工單填入
+function terminalFree(s){
+  return (s.base??45)+(s.received??0)-(s.issued??0)-(s.other??15)
+}
+
 export function customer({panels,unit,shipping,subtotal,tax,total}){
   return {panels,unit,shipping,subtotal,tax,total}
 }
 
 export function stock(s){
-  const hand=45+s.received-s.issued, pending=s.panels*s.per-s.issued
-  const available=hand-15, shortage=Math.max(0,pending-available)
+  const hand=(s.base??45)+s.received-s.issued, pending=s.panels*s.per-s.issued
+  const available=hand-(s.other??15), shortage=Math.max(0,pending-available)
   return {hand,pending,available,shortage,reserved:s.accepted?Math.min(pending,available):0,
     buy:Math.max(0,shortage-s.ordered)}
 }
