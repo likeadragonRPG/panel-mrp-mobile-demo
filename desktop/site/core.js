@@ -54,18 +54,18 @@ function parseQty(v,message='數量請填大於 0、最多一位小數的數字'
   return toQ(n)
 }
 
-// ── 料號主檔：品名、單位、每盤用量、單價取自引擎；料號、供應商、交期、包裝、安全量為示範資料 ──
+// ── 料號主檔：品名、單位、每盤用量、單價取自引擎；料號、供應商、交期、包裝、安全量為範例資料 ──
 const META=[
-  ['TB-25','端子台','示範供應商甲',3,1,0],
-  ['TB-END','端子止擋','示範供應商甲',3,1,0],
-  ['RY-24','繼電器','示範供應商乙',5,1,0],
-  ['MCB-10','斷路器','示範供應商乙',5,1,0],
-  ['PSU-24','電源供應器','示範供應商丙',7,1,0],
-  ['DIN-35','鋁導軌','示範供應商丁',4,2,0],
-  ['DUCT-40','配線槽','示範供應商丁',4,2,0],
-  ['W-075','控制線','示範供應商戊',2,100,0],
-  ['W-20','電源線','示範供應商戊',2,100,0],
-  ['MK-TUBE','線號套管','示範供應商戊',2,50,10]
+  ['TB-25','端子台','範例供應商甲',3,1,0],
+  ['TB-END','端子止擋','範例供應商甲',3,1,0],
+  ['RY-24','繼電器','範例供應商乙',5,1,0],
+  ['MCB-10','斷路器','範例供應商乙',5,1,0],
+  ['PSU-24','電源供應器','範例供應商丙',7,1,0],
+  ['DIN-35','鋁導軌','範例供應商丁',4,2,0],
+  ['DUCT-40','配線槽','範例供應商丁',4,2,0],
+  ['W-075','控制線','範例供應商戊',2,100,0],
+  ['W-20','電源線','範例供應商戊',2,100,0],
+  ['MK-TUBE','線號套管','範例供應商戊',2,50,10]
 ]
 export function materialMaster(){
   const rows=estimate({panels:1,per:6}).rows
@@ -240,12 +240,12 @@ const touched=s=>{s.plan.trial=null}
 
 const handlers={
   setToday(s,{date}){
-    if(!validDate(date)||date<s.today)fail('日期不可早於目前示範日')
+    if(!validDate(date)||date<s.today)fail('日期不可早於目前作業日')
     s.today=date
   },
   addCustomer(s,{id,name,industry}){s.customers.push({id,name,industry})},
   addType(s,{code,name,per,units,note:memo=''}){s.types.push({code,name,per,units,note:memo,revision:1,confirmed:true})},
-  openStock(s,{code,qty}){move(s,'期初',materialOf(s,code).code,parseQty(qty),{note:'示範期初庫存'})},
+  openStock(s,{code,qty}){move(s,'期初',materialOf(s,code).code,parseQty(qty),{note:'期初庫存'})},
 
   addOrder(s,{customerId,typeCode,qty,due,rush=false,note:memo=''}){
     const type=typeOf(s,typeCode)||fail('請選擇盤型')
@@ -366,7 +366,7 @@ const handlers={
     pr.poId='PO-'+pad(++s.n.po)
     s.pos.unshift({id:pr.poId,prId:pr.id,code:pr.code,qty:pr.qty,received:0,supplier:m.supplier,
       orderedAt:s.today,eta:addWorkdays(s.today,m.lead)})
-    note(s,`${pr.id} 核准轉採購 ${pr.poId}（示範，未真實下單）`)
+    note(s,`${pr.id} 核准轉採購 ${pr.poId}（未實際下單）`)
     return pr.poId
   },
   cancelRequest(s,{id}){
@@ -402,7 +402,7 @@ const handlers={
     s.plan.trial=null
     const plan=computePlan(s)
     s.plan.confirmed={at:s.today,finishes:Object.fromEntries(plan.items.map(x=>[x.orderId,x.finishDate]))}
-    note(s,`主管確認排程（示範，無權限認證），共 ${plan.items.length} 張工單`)
+    note(s,`主管確認排程（本頁模擬，無權限認證），共 ${plan.items.length} 張工單`)
   },
   revertPlan(s){
     if(!s.plan.previous)fail('沒有可復原的前一版排程')
@@ -418,7 +418,7 @@ export function act(state,action,payload={}){
   handlers[action](s,payload)
   return s
 }
-// 給示範資料連續寫入用，直接修改傳入的狀態。
+// 給範例資料連續寫入用，直接修改傳入的狀態。
 export function mutate(state,action,payload={}){
   return handlers[action](state,payload)
 }

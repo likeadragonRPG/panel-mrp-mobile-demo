@@ -33,7 +33,7 @@ function partLine(p){
   const u=p.unit||''
   if(p.demand!==undefined)return `${p.name||p.code} ${p.code}：在庫 ${num(p.hand)} ${u}，已留 ${num(p.reserved)}，可用 ${num(p.free)}，在途 ${num(p.incoming)}。`+
     `以 ${p.panels} 盤試算需求 ${num(p.demand)}，${p.shortage?`缺 ${num(p.shortage)}，建議訂 ${num(p.buy)}`:'不缺'}。`
-  if(!p.tracked)return `${p.name} ${p.code}：可用 ${num(p.free)} ${u}，在途 ${num(p.incoming)} ${u}。這是估料用的靜態虛構數，試用版不追蹤領退。`
+  if(!p.tracked)return `${p.name} ${p.code}：可用 ${num(p.free)} ${u}，在途 ${num(p.incoming)} ${u}。這是估料用的固定範例資料，目前不追蹤領退。`
   const quoted=p.quoted.map(x=>`工單 ${x.id} 缺 ${x.shortage}`).join('、')
   return `${p.name} ${p.code}：在庫 ${p.hand} ${u}，已留 ${p.reserved}，未留可用 ${p.free}，已訂未到 ${p.incoming}。`+
     `${p.shortage?`已接單工單共缺 ${p.shortage} ${u}。`:'已接單工單不缺。'}${quoted?`未接單估算：${quoted}。`:''}`
@@ -82,8 +82,8 @@ export function answer(question,view){
     }
     const short=orders.filter(o=>o.shortage)
     return {kind:'shortage',text:short.length?short.map(o=>`工單 ${o.id}（${o.stage}）端子缺 ${o.shortage} 個${
-      o.buy?`，建議訂 ${o.buy}`:o.ordered?`，已訂未到 ${o.ordered}`:''}。`).join('')+'試用版只追蹤端子台，其餘材料假設另備齊。':
-      '目前沒有工單缺端子。試用版只追蹤端子台，其餘材料假設另備齊。'}
+      o.buy?`，建議訂 ${o.buy}`:o.ordered?`，已訂未到 ${o.ordered}`:''}。`).join('')+'目前只追蹤端子台，其餘材料假設另備齊。':
+      '目前沒有工單缺端子。只追蹤端子台，其餘材料假設另備齊。'}
   }
   if(!imported&&/工單|訂單|幾張|總覽|狀況|進度/.test(q))
     return {kind:'orders',text:`共 ${orders.length} 張訂單。`+orders.map(orderLine).join('')}

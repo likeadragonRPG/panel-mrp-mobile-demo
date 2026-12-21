@@ -18,13 +18,13 @@ function seed(meta,panels,stage,issued=0){
   return s
 }
 
-// 四張虛構訂單共用同一批端子台。接單先後決定留料順序
+// 四張訂單共用同一批端子台。接單先後決定留料順序
 export function create(){
   const orders=[
-    seed({id:'01',customer:'示範客戶乙',product:'輸送線控制盤',line:'C 線'},10,0),
-    seed({id:'02',customer:'示範客戶丙',product:'包裝機控制盤',line:'A 線'},5,2,20),
-    seed({id:'03',customer:'示範客戶丁',product:'空壓站控制盤',line:'B 線'},15,2,85),
-    seed({id:'04',customer:'示範客戶戊',product:'泵浦控制盤',line:'D 線',simulation:fresh(4)},8,1)
+    seed({id:'01',customer:'範例客戶乙',product:'輸送線控制盤',line:'C 線'},10,0),
+    seed({id:'02',customer:'範例客戶丙',product:'包裝機控制盤',line:'A 線'},5,2,20),
+    seed({id:'03',customer:'範例客戶丁',product:'空壓站控制盤',line:'B 線'},15,2,85),
+    seed({id:'04',customer:'範例客戶戊',product:'泵浦控制盤',line:'D 線',simulation:fresh(4)},8,1)
   ]
   const f={orders,origin:45+orders.reduce((n,s)=>n+s.issued-s.received,0)}
   sync(f)
@@ -112,7 +112,7 @@ export function overview(f){
     short:orders.filter(o=>o.shortage).length,late:orders.filter(o=>o.late).length}
 }
 
-// 全廠料件。只有端子台追蹤留料與領退，其餘是估料用的靜態虛構數
+// 全廠料件。只有端子台追蹤留料與領退，其餘是估料用的固定範例資料
 export function parts(f){
   const pool=sync(f)
   const live=f.orders.map(s=>({s,t:stock(s)}))
@@ -141,7 +141,7 @@ export function move(f,id,code,action,quantity){
   const hit=resolve(f,code)
   if(hit.error)throw Error(hit.error)
   if(!hit.part)throw Error('請掃描料號條碼。')
-  if(hit.part!==terminal)throw Error(`${hit.part.name} ${hit.part.code} 在試用版只供查詢。領退料只追蹤端子台 TB-25。`)
+  if(hit.part!==terminal)throw Error(`${hit.part.name} ${hit.part.code} 目前只供查詢。領退料只追蹤端子台 TB-25。`)
   if(!['領料','退料'].includes(action))throw Error('未知操作')
   const s=find(f,id)
   if(!s)throw Error('請先選擇工單。')

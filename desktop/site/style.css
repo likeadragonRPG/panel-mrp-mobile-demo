@@ -10,7 +10,7 @@ h1,h2,h3,p{margin:0}
 .side{background:var(--side);color:#d5e6e3}
 .sidein{padding:18px 12px;display:flex;flex-direction:column;gap:14px;position:sticky;top:0;height:100vh}
 .brand{font-size:20px;font-weight:800;color:#fff;padding:0 8px}
-.brand small{display:block;font-size:12px;font-weight:500;color:#9fc4bd}
+.brand small{display:block;white-space:nowrap;font-size:12px;font-weight:500;color:#9fc4bd}
 .side nav{display:flex;flex-direction:column;gap:2px}
 .side nav a{color:#d5e6e3;text-decoration:none;padding:9px 10px;border-radius:8px;font-weight:600}
 .side nav a:hover{background:#ffffff14}
@@ -129,16 +129,19 @@ table.stations td.idle{color:var(--muted)}
 .sheet tr.total td{font-size:19px;font-weight:800;border-top:2px solid var(--ink);padding-top:10px}
 .sheet footer{color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:10px}
 
-@media(max-width:1020px){
+@media screen{html{scroll-padding-top:68px}}
+@media screen and (max-width:1020px){
   .shell{grid-template-columns:minmax(0,1fr)}
-  .sidein{position:static;height:auto;flex-direction:row;align-items:center;padding:8px 12px;gap:10px;flex-wrap:wrap}
+  .side,.sidein{display:contents}
+  .brand{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:12px;background:var(--side);padding:6px 16px}
+  .side nav{background:var(--side);padding:4px 8px}
   .side nav{flex-direction:row;flex-wrap:wrap;flex:1 1 auto}
   .side nav a{padding:6px 10px}
-  .brand small,.sidefoot{display:none}
+  .sidefoot{display:none}
   .top{position:static;padding:10px 16px}
   main{padding:14px 16px}
   .toast{margin:10px 16px 0}
-  .shell{grid-template-rows:auto 1fr}
+  .shell{grid-template-rows:auto auto 1fr}
   .grid2,.grid2.wide-left{grid-template-columns:minmax(0,1fr)}
   th,td{padding:6px 7px}
   .opt{display:none}

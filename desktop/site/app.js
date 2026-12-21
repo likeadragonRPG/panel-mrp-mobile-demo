@@ -5,7 +5,7 @@ import {renderApp} from './views.js'
 const root=document.querySelector('#app')
 const OK={addOrder:'訂單已建立並完成估料',lockQuote:'報價已定稿鎖價',acceptOrder:'已接單：材料表展開並留料',completeOrder:'已報完工',
   reviseBom:'材料表已升版為草稿',confirmBom:'材料表已工程確認',issue:'領料完成',issueKit:'整單領料完成',returnMaterial:'退料完成',
-  stocktake:'盤點已過帳',requestMaterial:'已轉請購',requestAllShortage:'缺料已全部轉請購',approveRequest:'已核准並轉為在途採購（示範，未真實下單）',
+  stocktake:'盤點已過帳',requestMaterial:'已轉請購',requestAllShortage:'缺料已全部轉請購',approveRequest:'已核准並轉為在途採購（未實際下單）',
   cancelRequest:'請購已取消',receive:'到貨已入庫並補留料',trialPlan:'已重新試算，請比較後由主管確認',cancelTrial:'已取消試算',
   confirmPlan:'主管已確認套用排程',revertPlan:'已復原前一版排程'}
 let state=seedDemo()
@@ -42,9 +42,9 @@ root.addEventListener('click',e=>{
   if(!b||b.disabled)return
   if(b.dataset.ui==='print')return print()
   if(b.dataset.ui==='reset'){
-    if(!confirm('清除本頁全部異動並恢復示範資料？'))return
+    if(!confirm('清除本頁全部異動並恢復範例資料？'))return
     state=seedDemo()
-    flash={type:'ok',text:'已恢復示範資料'}
+    flash={type:'ok',text:'已恢復範例資料'}
     return draw(false)
   }
   if(!b.dataset.act)return

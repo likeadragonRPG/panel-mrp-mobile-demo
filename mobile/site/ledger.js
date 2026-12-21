@@ -1,3 +1,4 @@
+export const brand='SUXI.AI. Ver.1.0'
 export function initial(){
   return {revision:1, panels:10, per:6, confirmed:true, versions:[], accepted:false,
     ordered:0, received:0, issued:0, history:[]}

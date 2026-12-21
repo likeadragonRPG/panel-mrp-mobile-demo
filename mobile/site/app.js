@@ -1,5 +1,5 @@
 import {board} from './board.js'
-import {estimate,stock,customer,preview,catalog} from './ledger.js'
+import {brand,estimate,stock,customer,preview,catalog} from './ledger.js'
 import {create,act,find,overview,parts,resolve,move,terminal} from './factory.js'
 import {answer,examples} from './voice.js'
 import {svg,decodeImage} from './barcode.js'
@@ -39,7 +39,7 @@ function home(){
   const days=Array.from({length:o.horizon},(_,i)=>`<th>D${i+1}</th>`).join('')
   const line=x=>`<tr><th>${x.name}<br><small>工單 ${x.id}</small></th>${x.idle?`<td colspan="${o.horizon+1}">${x.idle}</td>`:
     x.days.map(n=>`<td class="${n>50?'full':n?'half':''}">${n?n+'%':'·'}</td>`).join('')+`<td>${x.load}%</td>`}</tr>`
-  return `<section><small>全廠總覽 · ${o.orders.length} 張虛構訂單</small><h2>今日概況</h2>
+  return `<section><small>全廠總覽 · ${o.orders.length} 張訂單</small><h2>今日概況</h2>
     <div class="metrics kpi">${tile('訂單',o.orders.length+' 張')}${tile('缺料',o.short+' 張',o.short)}${tile('晚交',o.late+' 張',o.late)}
     ${tile('端子在庫',o.pool.hand)}${tile('已留',o.pool.reserved)}${tile('未留可用',o.pool.free)}</div></section>
   <section><h2>警示（${o.alerts.length}）</h2>${o.alerts.length?`<ul class="alerts">${o.alerts.map(a=>
@@ -51,13 +51,13 @@ function home(){
   <section><details><summary>料件庫存（${catalog.length} 項）</summary><div class="gridscroll"><table class="grid">
     <tr><th>料號</th><th>品名</th><th>可用</th><th>在途</th></tr>
     ${parts(f).map(p=>`<tr><th>${p.code}</th><td>${p.name}</td><td>${p.free} ${p.unit}</td><td>${p.incoming} ${p.unit}</td></tr>`).join('')}
-    </table></div>只有端子台追蹤留料與領退，四張工單共用同一批，依接單先後留料。其餘是估料用的靜態虛構數。</details></section>`
+    </table></div>只有端子台追蹤留料與領退，四張工單共用同一批，依接單先後留料。其餘是估料用的固定範例資料。</details></section>`
 }
 
 // ── 單張工單：估料、鎖價、庫房、排程 ──
 function invoice({panels,unit,shipping,subtotal,tax,total},s){
-  main.innerHTML=`<header>示範配盤工廠　／　虛構試用</header>
-  <section><small>QUOTATION　·　TWD</small><h2>客戶報價單</h2>${s.customer}｜${s.product}
+  main.innerHTML=`<header>盤務所 <small class="signature">${brand}</small></header>
+  <section><small>QUOTATION　·　TWD · 試算，非正式報價</small><h2>客戶報價單</h2>${s.customer}｜${s.product}
   <p>標準控制盤 A</p>${pair(panels+' 台 × '+money(unit),money(panels*unit))}
   ${pair('包裝與運送 × 1',money(shipping))}
   ${pair('未稅小計',money(subtotal))}${pair('營業稅 5%',money(tax))}
@@ -108,7 +108,7 @@ function scanView(){
   return `<section id="scan"><small>條碼領退料 · 只追蹤端子台</small><h2>掃碼領料／退料</h2>
   <label>工單<select name="order">${f.orders.map(s=>`<option value="${s.id}" ${s.accepted?'':'disabled'}
     ${s.id===scan.order?'selected':''}>工單 ${s.id} · ${s.accepted?s.customer:'未接單'}</option>`).join('')}</select></label>
-  <nav><button data-act="camera">開啟相機掃描</button><button class="alt" data-view="sheet">示範條碼表</button></nav>
+  <nav><button data-act="camera">開啟相機掃描</button><button class="alt" data-view="sheet">範例條碼表</button></nav>
   <div class="camera" hidden><video playsinline muted></video><button class="alt" data-act="camera-off">關閉相機</button></div>
   <p id="scan-status" role="status">可掃工單條碼或料號條碼。相機不能用、被拒絕或不支援時，請在下面手動輸入。</p>
   <label>料號或條碼內容<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="例如 TB-25"></label>
@@ -129,7 +129,7 @@ function scanInfo(){
   else if(p){
     const x=parts(f).find(x=>x.code===p.code)
     card=`<div class="found"><b>${p.name} ${p.code}</b>　可用 ${x.free} ${x.unit} · 在途 ${x.incoming} ${x.unit}<br>
-    這個料在試用版只供查詢。領退料只追蹤端子台 TB-25。</div>`
+    這個料目前只供查詢。領退料只追蹤端子台 TB-25。</div>`
   }
   return (scan.note?`<p class="note ${scan.tone}" role="alert">${esc(scan.note)}</p>`:'')+card
 }
@@ -242,8 +242,8 @@ const voiceLog=()=>talk.log.map(x=>`<div class="qa"><b>問</b>${esc(x.q)}<br><b>
 function voiceView(){
   const tts='speechSynthesis' in globalThis
   if(!data.result)talk.source='demo'
-  return `<section id="voice"><small>打字查庫存 · 規則比對，非正式 AI</small><h2>打字查庫存（可朗讀回答）</h2>
-  ${data.result?`<label>查詢範圍<select name="source"><option value="demo">示範工廠</option>
+  return `<section id="voice"><small>打字查庫存 · 規則比對，未使用 AI</small><h2>打字查庫存（可朗讀回答）</h2>
+  ${data.result?`<label>查詢範圍<select name="source"><option value="demo">範例資料</option>
     <option value="import" ${talk.source==='import'?'selected':''}>匯入資料（${data.result.rows.length} 項）</option></select></label>`:''}
   <label class="stack">問題<input name="q" enterkeyhint="search" autocomplete="off" placeholder="例如：端子還剩多少"></label>
   <nav><button data-act="ask">查詢</button></nav>
@@ -253,7 +253,7 @@ function voiceView(){
   <nav><button class="alt" data-act="speak" ${tts?'':'disabled'}>朗讀回答</button><button class="alt" data-act="hush" ${tts?'':'disabled'}>停止朗讀</button></nav>
   <label class="check"><input type="checkbox" name="auto" ${talk.auto?'checked':''} ${tts?'':'disabled'}>查到後自動朗讀${tts?'':'（這個瀏覽器不支援朗讀）'}</label>
   <p class="fine">這是規則比對查詢，不是正式 AI，只看得懂庫存、缺料、工單與產線這幾類問法。本站沒有接任何 AI 服務，也不送出資料。
-  試用版不使用麥克風，也沒有語音輸入。朗讀回答用的是瀏覽器或系統內建的文字轉語音。</p></section>`
+  目前不使用麥克風，也沒有語音輸入。朗讀回答用的是瀏覽器或系統內建的文字轉語音。</p></section>`
 }
 function speak(text){
   if(!('speechSynthesis' in globalThis)||!text)return
@@ -286,7 +286,7 @@ function importView(){
   <p>檔案只在這台裝置的瀏覽器裡解析，不上傳、不連外。資料只放在本分頁的記憶體，重整、離頁或按重設就清除。</p>
   <label class="stack">選擇 Excel（.xlsx）或 CSV，可一次選多個
   <input type="file" name="files" multiple accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
-  <p>範本（內容為虛構示範料件）：<br><a download href="./templates/panel-template.xlsx">Excel 範本（BOM＋庫存兩個工作表）</a><br>
+  <p>範本（內容為範例資料）：<br><a download href="./templates/panel-template.xlsx">Excel 範本（BOM＋庫存兩個工作表）</a><br>
   <a download href="./templates/bom-template.csv">BOM CSV 範本</a>　<a download href="./templates/stock-template.csv">庫存 CSV 範本</a></p>
   ${loaded(data.bom,'BOM')}${loaded(data.stock,'庫存表')}
   ${data.errors.length?`<div class="errors" role="alert"><b>匯入失敗，原有資料沒有更動（${data.errors.length} 項問題）</b>
@@ -306,7 +306,7 @@ function importView(){
     <td>${n(x.free)}</td><td>${n(x.incoming)}</td><td>${x.shortage?n(x.shortage):'·'}</td><td>${x.buy?n(x.buy):'·'}</td></tr>`).join('')}
   </table></div>
   <p>${r.materials===null?'部分料沒有單價，不計材料成本。':`材料成本 NT$ ${money(r.materials)}（需求 × 單價，不含工資與管銷）。`}<br>
-  需求含損耗，有損耗進位到小數一位，沒有損耗進位到整數。可用＝在庫－已留。建議訂計入安全庫存、在途與包裝量。規則試算，非正式 AI。</p></section>`:''}`
+  需求含損耗，有損耗進位到小數一位，沒有損耗進位到整數。可用＝在庫－已留。建議訂計入安全庫存、在途與包裝量。規則試算，未使用 AI。</p></section>`:''}`
 }
 async function importFiles(files){
   const errors=[],tables=[]
@@ -338,10 +338,10 @@ async function importFiles(files){
   if(view==='import')render()
 }
 
-// ── 示範條碼表 ──
+// ── 範例條碼表 ──
 function sheetView(){
   const code=(text,label)=>`<figure>${svg(text)}<figcaption><b>${text}</b>　${label}</figcaption></figure>`
-  return `<section id="sheet"><small>示範條碼表 · Code 128 · 內容全為虛構</small><h2>示範條碼</h2>
+  return `<section id="sheet"><small>範例條碼表 · Code 128 · 範例資料</small><h2>範例條碼</h2>
   <p class="noprint">用另一支手機開「掃碼領料」來掃這一頁，或印出來使用。先掃工單，再掃料號。</p>
   <nav><button data-act="print">列印條碼表</button><button class="alt" data-view="scan">返回掃碼</button></nav>
   <h3>工單</h3><div class="codes">${f.orders.map(s=>code('WO-'+s.id,`工單 ${s.id} ${s.customer}`)).join('')}</div>
@@ -351,11 +351,11 @@ function sheetView(){
 function footer(){
   const history=view==='order'?find(f,current).history:f.orders.flatMap(s=>s.history.map(h=>`工單 ${s.id}｜${h}`))
   return `<section class="noprint"><details><summary>異動紀錄（${history.length}）</summary>${history.join('<br>')||'尚無異動'}</details>
-  <details><summary>CSV 虛構預覽</summary>缺欄及空白保留原值，明確零更新。<pre>${preview('單位成本,安全庫存\n,0')}</pre></details>
+  <details><summary>CSV 範例資料預覽</summary>缺欄及空白保留原值，明確零更新。<pre>${preview('單位成本,安全庫存\n,0')}</pre></details>
   <details><summary>iPhone 加入主畫面</summary>Safari 開啟網址 → 分享（或先點頁面選單、更多）→ 往下選加入主畫面 → 若有「打開為網頁 App」請開啟 → 加入。需連線載入。</details>
-  <details><summary>試用版做了什麼、沒做什麼</summary>四張訂單、庫存與產線全是虛構資料。估料、報價、留料、排程、警示與查詢回答都是固定規則試算，不是正式 AI，也沒有接任何 AI 或雲端服務。
+  <details><summary>資料與功能限制</summary>四張訂單、庫存與產線全是範例資料。估料、報價、留料、排程、警示與查詢回答都是固定規則試算，未串接 AI 或雲端服務。
   沒有登入、沒有雲端儲存，資料只在本分頁。只有端子台追蹤留料與領退，其餘材料假設另備齊。每張工單專屬一線並獨立排程，沒有跨單最佳化。</details></section>
-  <p class="fine noprint">純虛構模擬 · 規則試算 · 非正式 AI</p>`
+  <p class="fine noprint">範例資料 · 排程採規則試算，未使用 AI</p>`
 }
 
 const views={home,order,scan:scanView,voice:voiceView,import:importView,sheet:sheetView}
@@ -363,7 +363,7 @@ function render(){
   stopCamera()
   const tab=view==='order'?'home':view==='sheet'?'scan':view
   main.className=view==='home'?'wide':''
-  main.innerHTML=`<header class="noprint">盤務所 <small>虛構示範</small>${btn('重設',true)}</header>
+  main.innerHTML=`<header class="noprint">盤務所 <small class="signature">${brand}</small>${btn('重設',true)}</header>
   <aside class="noprint">勿填真資料 · 無真實下單或寄送<br>僅存本分頁，重整、離頁或關閉即清除</aside>
   <nav class="tabs noprint">${tabs.map(([v,name])=>`<button data-view="${v}" class="${v===tab?'':'alt'}" ${v===tab?'aria-current="page"':''}>${name}</button>`).join('')}</nav>
   ${views[view]()}${footer()}`
@@ -425,7 +425,7 @@ main.onclick=e=>{
   if(b.dataset.act)return actions[b.dataset.act](b)
   const action=b.textContent
   if(action==='重設'){
-    if(!confirm('清除本頁全部異動並恢復示範資料？'))return
+    if(!confirm('清除本頁全部異動並恢復範例資料？'))return
     blank()
     render()
     return scrollTo(0,0)

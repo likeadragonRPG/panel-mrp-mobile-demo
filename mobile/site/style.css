@@ -95,3 +95,8 @@ figure{margin:0;padding:10px 0;background:white;text-align:center;break-inside:a
 figcaption{font-size:15px;margin-top:4px}
 @media(max-width:360px){.tabs button{font-size:14px}.found .metrics{grid-template-columns:repeat(2,1fr)}}
 @media print{.noprint{display:none}main.wide,main{max-width:none}#sheet{box-shadow:none}.codes{grid-template-columns:repeat(2,1fr)}}
+header .signature{white-space:nowrap;font-size:14px}
+@media screen{
+  html{scroll-padding-top:64px}
+  header{position:sticky;top:0;z-index:2;background:#eff4f3}
+}

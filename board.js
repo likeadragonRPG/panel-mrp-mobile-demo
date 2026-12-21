@@ -75,7 +75,7 @@ export function board(s){
       ${settings(o)}
       <p>原單端子需求 ${s.panels*s.per} ＝ 已領 ${s.issued} ＋ 本單留 ${stock(s).reserved} ＋ 缺 ${stock(s).shortage}。他單留 ${stock(s).hand-stock(s).available} 不動用。</p>
       <details><summary>班次與備料假設</summary>每線組裝、測試各一名專員一站，每日一班預設 8 小時，每站每盤 96 分鐘。每批按較短班次取整，上限 5 盤，每站每日一批，隔工作日起可測。D1 起算。原單只核端子，其餘假設齊套。急單一盤一套含端子，獨立於庫房。庫房交易保留到貨與已套用方案，未確認請重新試算。</details>
-      <p>純虛構模擬庫存 · 規則試算<br>非正式 AI。條碼用瀏覽器內建或站內解碼，查詢為規則比對</p>`
+      <p>庫存試算 · 規則試算<br>未使用 AI。條碼用瀏覽器內建或站內解碼，查詢為規則比對</p>`
     root.onclick=e=>{
       if(e.target.tagName!=='BUTTON'||!root.contains(e.target)||e.target.disabled)return
       e.stopPropagation()

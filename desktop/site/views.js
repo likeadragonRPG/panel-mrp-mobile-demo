@@ -1,13 +1,13 @@
 // 各模組畫面。全部是「狀態 → HTML 字串」的純函式，數字一律取自 core.js。
 import {position,computePlan,planDrift,orderStatus,quoteView,suggestions,shortageReport,deliveryReport,
   turnoverReport,loadReport,overview,typeOf,customerOf,materialOf,dateOfDay,fromQ,LINES,SKILLS,workerOf} from './core.js'
-import {estimate} from '../../mobile/site/ledger.js'
+import {brand,estimate} from '../../mobile/site/ledger.js'
 import {esc,money,qty,md,mdw,pct,badge,statusBadge,button,table,tiles,card,tabs,attrs} from './ui.js'
 import {columns,rows as barRows,shares,gantt,COLOR} from './charts.js'
 
 export const NAV=[['','總覽'],['orders','訂單管理'],['bom','BOM 管理'],['warehouse','庫房'],['purchase','採購'],
   ['schedule','排程甘特圖'],['quote','報價'],['reports','報表']]
-export const DISCLAIMER='純虛構模擬、規則試算、非正式 AI'
+export const DISCLAIMER='排程採規則試算，未使用 AI'
 
 export function parseRoute(hash=''){
   const [path,query='']=String(hash).replace(/^#\/?/,'').split('?')
@@ -134,7 +134,7 @@ function orders(c){
   const count=st=>c.list.filter(r=>r.status===st).length
   return `<nav class="chips">${link('orders',{},'全部 '+c.list.length)}${STATUSES.filter(count).map(st=>
     `<a href="${href('orders',{status:st})}" ${q.status===st?'aria-current="page"':''}>${st} ${count(st)}</a>`).join('')}</nav>
-  <details class="card form" ${q.new?'open':''}><summary>新增訂單（虛構資料）</summary>
+  <details class="card form" ${q.new?'open':''}><summary>新增訂單（請勿填真實資料）</summary>
     <form data-act="addOrder" class="fields">
       <label>客戶<select name="customerId">${s.customers.map(x=>`<option value="${x.id}">${esc(x.name)}｜${esc(x.industry)}</option>`).join('')}</select></label>
       <label>盤型<select name="typeCode">${s.types.map(t=>`<option value="${t.code}">${esc(t.code)} ${esc(t.name)}</option>`).join('')}</select></label>
@@ -149,7 +149,7 @@ function orders(c){
     ['單號',r=>orderLink(r.o.id)+(r.o.rush?' '+badge('急','warn'):'')],['客戶',r=>esc(r.customer.name)],
     ['盤型',r=>esc(r.type.name)],['盤數',r=>r.o.qty,'num'],['建立',r=>md(r.o.createdAt)],['交期',r=>md(r.o.due)],
     ['狀態',r=>statusBadge(r.status)],['預計／實際完工',r=>finishCell(r)],['含稅報價',r=>money(r.quote.total),'num']
-  ],shown,{rowAttr:r=>r.o.id===q.id?'class="selected"':''}),{note:`共 ${shown.length} 張，全部為虛構資料`})}`
+  ],shown,{rowAttr:r=>r.o.id===q.id?'class="selected"':''}),{note:`共 ${shown.length} 張，僅存本分頁`})}`
 }
 
 // ── BOM 管理 ─────────────────────────────────────────────────
@@ -250,7 +250,7 @@ function purchase(c){
   const closed=s.pos.filter(p=>p.received>=p.qty)
   const mat=p=>materialOf(s,p.code)
   return tiles([['待請購料號',sug.length,'缺料且尚未請購',sug.length?'bad':''],['待核請購單',waiting.length,'核准後轉為在途採購'],
-    ['在途採購單',transit.length,'到貨後入庫補留料'],['已結採購單',closed.length,'示範期間累計']])+
+    ['在途採購單',transit.length,'到貨後入庫補留料'],['已結採購單',closed.length,'作業期間累計']])+
   card('缺料轉請購',`<div class="actions">${button('全部轉請購','requestAllShortage',{},{disabled:!sug.length})}
     <span class="muted">建議量＝未結待領＋安全量－在庫－請購中－在途，再依最小包裝進位（與手機版估料同一條規則）。</span></div>
     ${table([['料號',r=>esc(r.code)],['品名',r=>esc(r.material.name)],['未結待領',r=>qty(r.pending),'num'],['在庫',r=>qty(r.hand),'num'],
@@ -261,7 +261,7 @@ function purchase(c){
   card('請購單（待核）',table([['請購單',p=>esc(p.id)],['日期',p=>md(p.createdAt)],['料號',p=>esc(p.code)],['品名',p=>esc(mat(p).name)],
     ['數量',p=>qty(p.qty)+' '+mat(p).unit,'num'],['供應商',p=>esc(mat(p).supplier)],['交期',p=>mat(p).lead+' 個工作日','num'],
     ['處理',p=>button('核准轉採購','approveRequest',{id:p.id})+button('取消','cancelRequest',{id:p.id},{alt:true})]
-  ],waiting,{empty:'沒有待核請購單。'}),{note:'示範流程，不會真的下單或寄送'})+
+  ],waiting,{empty:'沒有待核請購單。'}),{note:'本頁模擬，不會真的下單或寄送'})+
   card('在途採購',table([['採購單',p=>esc(p.id)],['來源請購',p=>esc(p.prId),'opt'],['料號',p=>esc(p.code)],['品名',p=>esc(mat(p).name)],
     ['供應商',p=>esc(p.supplier),'opt'],['訂購',p=>qty(p.qty),'num opt'],['已到',p=>qty(p.received),'num'],['未到',p=>qty(p.qty-p.received),'num'],
     ['下單日',p=>md(p.orderedAt),'opt'],['預計到貨',p=>md(p.eta)+(p.eta<s.today?' '+badge('已逾期','warn'):'')],
@@ -311,7 +311,7 @@ function schedule(c){
     <span>已排入 ${shown.items.length} 張・缺料未排 ${shown.blocked.length} 張・晚交 ${shown.items.filter(x=>x.late).length} 張</span>
     ${!trial&&s.plan.previous?button('復原前一版','revertPlan',{},{alt:true}):''}</div>
   ${drift.length&&!trial?`<p class="hint">庫存或訂單異動後，以下工單完工日與確認版不同：${drift.map(d=>`${esc(d.orderId)}（${d.confirmed?md(d.confirmed):'未排'} → ${d.now?md(d.now):'未排'}）`).join('、')}。請重新試算並確認。</p>`:''}
-  ${card(trial?'試算排程甘特圖':'現行排程甘特圖',shown.items.length?ganttOf(c,shown):'<p class="muted">沒有齊料可排的工單。</p>',{note:'D1＝示範日；只排週一至週五，無國定假日'})}
+  ${card(trial?'試算排程甘特圖':'現行排程甘特圖',shown.items.length?ganttOf(c,shown):'<p class="muted">沒有齊料可排的工單。</p>',{note:'D1＝作業日；只排週一至週五，無國定假日'})}
   ${compare}
   ${card('產線與人員',stationGrid(c,shown),{note:'每線組裝、測試各一名專員一站；每單元每站 96 分鐘，每站每日一批、每批至多 5 單元'})}
   <div class="grid2">
@@ -337,7 +337,7 @@ function quoteSheet(c,r){
   const {quote:q,o,type}=r,k=q.customer
   return `<div class="sheetbar">${link('quote',{id:o.id},'← 返回報價明細')}<button type="button" data-ui="print">列印或存 PDF</button></div>
   <article class="sheet">
-    <header><div><strong>示範配盤工廠</strong><small>虛構試用・非正式報價</small></div><div class="right">QUOTATION・TWD<br>${esc(o.id)}-V${q.version}</div></header>
+    <header><div><strong>盤務所</strong><small>${brand} ・ 試算・非正式報價</small></div><div class="right">QUOTATION・TWD<br>${esc(o.id)}-V${q.version}</div></header>
     <h2>客戶報價單</h2>
     <p>${esc(r.customer.name)}　｜　報價日 ${esc(o.quotedAt||c.s.today)}　｜　希望交期 ${esc(o.due)}</p>
     <table><thead><tr><th>品項</th><th class="num">數量</th><th class="num">單價</th><th class="num">金額</th></tr></thead><tbody>
@@ -348,7 +348,7 @@ function quoteSheet(c,r){
       <tr><td colspan="3" class="num">營業稅 5%</td><td class="num">${money(k.tax)}</td></tr>
       <tr class="total"><td colspan="3" class="num">含稅合計 NT$</td><td class="num">${money(k.total)}</td></tr></tfoot></table>
     <p>有效期 30 天，規格變更另行報價。</p>
-    <footer>${DISCLAIMER}。本單為示範畫面，所有客戶、品項與金額皆為虛構。</footer>
+    <footer>${DISCLAIMER}。本單僅供參考，不會實際下單或寄送。</footer>
   </article>`
 }
 function quote(c){
@@ -366,7 +366,7 @@ function quote(c){
   ${card('報價列表',table([['單號',x=>link('quote',{id:x.o.id},esc(x.o.id))],['客戶',x=>esc(x.customer.name)],['盤型',x=>esc(x.type.code)],
     ['版本',x=>x.quote.locked?'V'+x.quote.version+(x.quote.stale?' '+badge('需修訂','warn'):''):badge('未定稿','')],
     ['未稅小計',x=>money(x.quote.subtotal),'num'],['毛利',x=>money(x.quote.margin),'num opt'],['狀態',x=>statusBadge(x.status)]
-  ],c.list.filter(x=>!x.o.completedAt).reverse(),{rowAttr:x=>x===r?'class="selected"':''}),{note:'未完工訂單；金額皆為虛構'})}
+  ],c.list.filter(x=>!x.o.completedAt).reverse(),{rowAttr:x=>x===r?'class="selected"':''}),{note:'未完工訂單；金額僅供參考'})}
   ${card(`${esc(o.id)}　成本與毛利`,`
     <p>${esc(r.customer.name)}｜${esc(r.type.name)} ${o.qty} 盤（${v.units} 個標準單元）　${v.locked?badge('V'+v.version+' 已鎖價','ok'):badge('未定稿試算','')}</p>
     ${table([['項目',x=>x[0]],['金額（NT$）',x=>money(x[1]),'num'],['占未稅報價',x=>pct(x[1]/v.subtotal),'num']],[
@@ -442,14 +442,14 @@ export function renderPage(s,hash){
 export function renderApp(s,hash,flash=null){
   const {page,title,html}=renderPage(s,hash)
   return `<div class="shell">
-  <aside class="side"><div class="sidein"><div class="brand">盤務所<small>桌機管理後台・示範</small></div>
+  <aside class="side"><div class="sidein"><div class="brand">盤務所<small>${brand}</small></div>
     <nav aria-label="模組">${NAV.map(([p,label])=>`<a href="#/${p}" ${p===page?'aria-current="page"':''}>${label}</a>`).join('')}</nav>
     <p class="sidefoot">${DISCLAIMER}<br>無登入・不連外・資料僅存本分頁</p></div></aside>
   <div class="main">
-    <header class="top"><h1>${title}</h1><span class="flag">虛構示範資料・請勿填真資料</span>
-      <span class="today">示範日 ${mdw(s.today)}</span><button type="button" class="alt" data-ui="reset">重設示範資料</button></header>
+    <header class="top"><h1>${title}</h1><span class="flag">範例資料・請勿填真資料</span>
+      <span class="today">作業日 ${mdw(s.today)}</span><button type="button" class="alt" data-ui="reset">重設範例資料</button></header>
     ${flash?`<div class="toast ${flash.type}" role="status">${esc(flash.text)}</div>`:''}
     <main>${html}</main>
-    <footer>${DISCLAIMER}。所有客戶、訂單、料號數量與金額皆為虛構；不會真實下單、寄送或上傳。重整或關閉分頁即恢復示範資料。</footer>
+    <footer>${DISCLAIMER}。資料僅存本分頁，所有客戶、訂單、料號數量與金額僅供參考；不會真實下單、寄送或上傳。重整或關閉分頁即恢復範例資料。</footer>
   </div></div>`
 }
