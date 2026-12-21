@@ -49,6 +49,7 @@ export function transact(state,action,value,index=state.versions.length-1){
     requireValid(s.accepted,'請先接單')
     requireValid(valid(value),'數量請填 1 至 999 的整數')
     s.history[0]+= ' × '+value
+    if(s.simulation?.trial)s.simulation.trial=false
     if(action==='登記已訂') s.ordered+=value
     if(action==='到貨補留'){
       requireValid(value<=s.ordered,'超過已訂未到數量')

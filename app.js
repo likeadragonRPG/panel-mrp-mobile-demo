@@ -1,3 +1,4 @@
+import {board} from './board.js'
 import {initial,estimate,stock,transact,customer,preview} from './ledger.js'
 const main=document.querySelector('main')
 const money=n=>n.toLocaleString('zh-TW')
@@ -45,18 +46,27 @@ function render(){
   main.innerHTML=`<header>盤務所 <small>虛構示範</small>${btn('重設',true)}</header>
   <aside>勿填真資料 · 無真實下單或寄送<br>僅存本分頁，重整、離頁或關閉即清除</aside>
   <p>01 估料　→　02 鎖價接單　→　03 庫房</p>
-  ${s.accepted?warehouse():''}
+  ${s.accepted?warehouse()+'<section id="schedule"></section>':''}
   ${q?`<section>V${s.versions.length} 已鎖價 · NT$ ${money(q.total)}
   <nav>${btn('客戶報價單',true)}${s.accepted?'':btn('接單轉工單')}</nav></section>`:''}
   ${s.accepted?'':plan(q)}
   <section><details><summary>異動紀錄（${s.history.length}）</summary>${s.history.join('<br>')||'尚無異動'}</details>
   <details><summary>CSV 虛構預覽</summary>缺欄及空白保留原值，明確零更新。<pre>${preview('單位成本,安全庫存\n,0')}</pre></details>
   <details><summary>iPhone 加入主畫面</summary>Safari 開啟網址 → 分享（或先點頁面選單、更多）→ 往下選加入主畫面 → 若有「打開為網頁 App」請開啟 → 加入。需連線載入。</details></section>`
+  if(s.accepted)board(s)
 }
 main.onclick=e=>{
   if(e.target.tagName!=='BUTTON')return
   const action=e.target.textContent
-  if(action==='客戶報價單')return invoice(customer(s.versions.at(-1)))
+  if(action==='客戶報價單'){
+    const saved=[...main.childNodes]
+    invoice(customer(s.versions.at(-1)))
+    main.querySelector('button').onclick=event=>{
+      event.stopPropagation()
+      main.replaceChildren(...saved)
+    }
+    return
+  }
   if(action==='列印或存 PDF')return print()
   if(action==='重設'){
     if(!confirm('清除本頁全部異動並恢復示範資料？'))return
